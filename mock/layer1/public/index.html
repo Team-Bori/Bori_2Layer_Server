@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bori · 보드 실습</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">B</span>
+      <div>
+        <strong>Bori</strong>
+        <small>임베디드 AI 보드 실습</small>
+      </div>
+    </div>
+    <ol id="steps" class="steps" aria-label="진행 단계">
+      <li data-step="board"><span>1</span>보드 연결</li>
+      <li data-step="model"><span>2</span>모델 올리기</li>
+      <li data-step="run"><span>3</span>추론 실행</li>
+      <li data-step="perf"><span>4</span>성능 확인</li>
+    </ol>
+    <div id="conn-pill" class="pill wait"><i></i><span>보드 찾는 중</span></div>
+  </header>
+
+  <div id="banner" class="banner" hidden></div>
+
+  <main class="page">
+    <section class="stack">
+      <article class="card">
+        <h2><span class="num">1</span>보드 선택</h2>
+        <div id="boards" class="boards"></div>
+      </article>
+
+      <article class="card">
+        <h2><span class="num">2</span>모델 선택</h2>
+        <div class="model-line">
+          <span class="model-label">지금 보드에 올라간 모델</span>
+          <strong id="model-name">보드 확인 후 표시됩니다</strong>
+        </div>
+        <button id="model-picker" class="picker" type="button" aria-expanded="false" aria-controls="models"></button>
+        <div id="models" class="model-list" hidden></div>
+        <div id="model-detail" class="model-detail"></div>
+        <p id="deploy-error" class="action-error" hidden></p>
+
+        <section class="model-add">
+          <button id="add-toggle" class="add-toggle" type="button" aria-expanded="false" aria-controls="add-body">
+            <span>+ 내 모델 추가 <small>파일 올리기 · GitHub 프로젝트</small></span>
+            <i aria-hidden="true">▾</i>
+          </button>
+          <div id="add-body" class="add-body" hidden>
+          <p class="add-help"><a href="https://github.com/Team-Bori/Bori_ESP32/blob/main/docs/USER_MODEL_GUIDE.md" target="_blank" rel="noreferrer">패키지 만드는 법</a></p>
+          <div class="model-add-row">
+            <label id="drop" class="drop">
+              <input id="upload-file" type="file" accept=".bin,application/octet-stream" hidden />
+              <strong>파일 올리기</strong>
+              <span>BTF1 패키지(.bin)를 끌어 놓거나 눌러서 고르세요 · 최대 2MB</span>
+            </label>
+            <form id="github-form" class="github-form">
+              <strong>GitHub 프로젝트에서 가져오기</strong>
+              <div class="github-row">
+                <input id="github-url" type="url" placeholder="https://github.com/사용자/저장소" autocomplete="off" required />
+                <button id="github-submit" type="submit">가져오기</button>
+              </div>
+              <span>저장소 링크면 안에서 default_model.bin 을 찾고, 파일 링크면 그 파일을 받습니다. 공개 저장소만 됩니다.</span>
+            </form>
+          </div>
+          <div id="github-choices" class="github-choices" hidden></div>
+          </div>
+          <p id="add-status" class="add-status" hidden></p>
+        </section>
+      </article>
+
+      <article class="card">
+        <h2><span class="num">3</span>실행할 작업</h2>
+        <div id="selected-board" class="selected-board"></div>
+        <div id="actions" class="actions"></div>
+        <p id="action-error" class="action-error" hidden></p>
+      </article>
+    </section>
+
+    <section class="stack">
+      <article class="card result-card">
+        <h2><span class="num">4</span>결과</h2>
+        <div id="result"></div>
+      </article>
+
+      <article class="card">
+        <h2><span class="num">5</span>성능 추이 <small id="chart-model" class="chart-model"></small></h2>
+        <div class="charts">
+          <figure>
+            <figcaption>추론 시간 <small>ms · 낮을수록 빠름</small></figcaption>
+            <div id="chart-latency" class="chart"></div>
+          </figure>
+          <figure>
+            <figcaption>정확도 <small>% · 높을수록 좋음</small></figcaption>
+            <div id="chart-accuracy" class="chart"></div>
+          </figure>
+        </div>
+      </article>
+
+      <article class="card">
+        <h2>
+          <span>실행 기록</span>
+          <button type="button" id="clear-history" class="link-btn">기록 지우기</button>
+        </h2>
+        <div id="history" class="history"></div>
+      </article>
+    </section>
+  </main>
+
+  <button type="button" id="dev-toggle" class="dev-toggle" aria-expanded="false">개발자 보기</button>
+
+  <section id="dev" class="dev" hidden aria-label="개발자 보기">
+    <div class="dev-col">
+      <div class="dev-head">2Layer가 붙을 주소 (SPRING_WS_URL)</div>
+      <div id="addresses" class="addresses"></div>
+      <div class="dev-head">현재 상태</div>
+      <div id="live-panel" class="live-panel"></div>
+    </div>
+    <div class="dev-col">
+      <div class="dev-head">
+        <span>메시지 기록</span>
+        <button type="button" id="clear-log" class="link-btn">초기화</button>
+      </div>
+      <div id="log" class="log"></div>
+    </div>
+  </section>
+
+  <script src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+{
+  "name": "bori-layer1-mock",
+  "private": true,
+  "description": "스프링 대신 파이 2Layer 소켓을 받는 목 서버",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "ws": "^8.18.3"
+  }
+}
