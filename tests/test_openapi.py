@@ -14,10 +14,12 @@ class OpenApiTests(unittest.TestCase):
         self.assertNotIn("pi_serial", schema["components"]["schemas"]["InitConnect"]["properties"])
         payload = schema["components"]["schemas"]["CommandPayload"]["properties"]
         self.assertIn("artifactUrl", payload)
-        self.assertEqual(
-            schema["components"]["schemas"]["BoriException"]["properties"]["code"]["enum"],
-            ["UNKNOWN_PORT", "PORT_CLOSED", "OVERSIZE"],
-        )
+        codes = schema["components"]["schemas"]["BoriException"]["properties"]["code"]["enum"]
+        self.assertEqual(codes[:3], ["UNKNOWN_PORT", "PORT_CLOSED", "OVERSIZE"])
+        for code in ("INVALID_COMMAND", "DOWNLOAD_FAILED", "HASH_MISMATCH", "FLASH_FAILED", "MODEL_LOAD_FAILED"):
+            self.assertIn(code, codes)
+        for name in ("Command", "Report", "BoriException"):
+            self.assertIn("requestId", schema["components"]["schemas"][name]["properties"])
         self.assertEqual(
             set(schema["components"]["schemas"]["ReportPayload"]["properties"]),
             {"cpuPct", "memPct", "fps", "tempC", "powerW", "errorRate"},

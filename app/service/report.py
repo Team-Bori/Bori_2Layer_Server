@@ -11,7 +11,7 @@ class ReportReader:
     def skip_to_end(self, usb_slot: str, device: Path) -> None:
         self._offset[usb_slot] = device.stat().st_size if device.exists() else 0
 
-    def read_board_reports(self, usb_slot: str, device: Path) -> list[dict]:
+    def read_lines(self, usb_slot: str, device: Path) -> list[bytes]:
         if not device.exists():
             return []
         size = device.stat().st_size
@@ -32,8 +32,11 @@ class ReportReader:
             chunk = chunk[: newline + 1]
         else:
             self._offset[usb_slot] = size
+        return chunk.splitlines()
+
+    def read_board_reports(self, usb_slot: str, device: Path) -> list[dict]:
         reports: list[dict] = []
-        for line in chunk.splitlines():
+        for line in self.read_lines(usb_slot, device):
             payload = _read_board_report(line)
             if payload is not None:
                 reports.append(payload)

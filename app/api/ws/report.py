@@ -2,6 +2,7 @@ import asyncio
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 
+from app.board import board_for
 from app.core.registry import PortRegistry
 from app.schema.messages import build_report
 from app.service.report import ReportReader
@@ -26,6 +27,7 @@ async def watch_reports(
             device = device_path(by_id_dir, link.usb_slot)
             if device is None:
                 continue
-            for payload in reader.read_board_reports(link.usb_slot, device):
+            board = board_for(link.usb_slot)
+            for payload in board.read_reports(reader, link.usb_slot, device):
                 report = build_report(pi_serial, link.usb_slot, link.serial_code, payload)
                 await send(report.model_dump_json(by_alias=True))

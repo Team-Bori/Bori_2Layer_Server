@@ -51,6 +51,7 @@ def build_openapi() -> dict:
                 "Command",
                 {
                     "type": "command",
+                    "requestId": "job-123",
                     "serialCode": "A1B2",
                     "usbSlot": SLOT,
                     "payload": {
@@ -67,6 +68,7 @@ def build_openapi() -> dict:
                 "Report",
                 {
                     "type": "report",
+                    "requestId": "job-123",
                     "piSerial": PI_SERIAL,
                     "usbSlot": SLOT,
                     "serialCode": "A1B2",
@@ -82,13 +84,15 @@ def build_openapi() -> dict:
             ),
             "/ws/BoriException": _frame(
                 "BoriException",
-                "파이 → 스프링. command가 보드에 닿기 전에 거절되면 보낸다.",
+                "파이 → 스프링. command가 실패하면 이유를 code와 message로 보낸다. 실패한 command에는 report가 오지 않는다.",
                 "BoriException",
                 {
                     "type": "BoriException",
                     "piSerial": PI_SERIAL,
                     "usbSlot": SLOT,
+                    "requestId": "job-123",
                     "code": "UNKNOWN_PORT",
+                    "message": "파이가 모르는 usbSlot 입니다.",
                 },
             ),
         },

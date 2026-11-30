@@ -5,13 +5,17 @@ import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from unittest.mock import patch
 
 import websockets
 
+from app.api.ws.command import on_command
 from app.api.ws.spring_session import LinkState, run_spring_session
 from app.core.config import Settings
 from app.core.registry import PortRegistry
 from app.service.command import handle_command
+from app.service.report import ReportReader
+from app.service.uart_exchange import UartCommandError
 from tests.test_init_connect import _link
 
 
@@ -49,6 +53,15 @@ def _serve_file(handler) -> None:
     handler.send_header("Content-Length", str(len(payload)))
     handler.end_headers()
     handler.wfile.write(payload)
+
+
+def _refused_url() -> str:
+    import socket
+
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    return f"http://127.0.0.1:{port}/artifact"
 
 
 class CommandDecisionTests(unittest.IsolatedAsyncioTestCase):
@@ -139,7 +152,43 @@ class CommandDecisionTests(unittest.IsolatedAsyncioTestCase):
             )
         finally:
             server.close()
-        self.assertIsNone(reply)
+        self.assertEqual(reply.code, "HASH_MISMATCH")
+        self.assertIn("sha256", reply.message)
+        self.assertEqual((self.directory / "target" / self.slot).read_bytes(), b"")
+
+    async def test_size_mismatch_is_reported(self):
+        server = _FileServer(b"zip")
+        server.start()
+        try:
+            message = self._command(requestId="req-2")
+            message["payload"]["artifactUrl"] = server.url
+            message["payload"]["size"] = 4
+            reply = await handle_command(
+                message,
+                pi_serial="PI-1",
+                registry=self.registry,
+                by_id_dir=self.directory,
+                max_bytes=100,
+            )
+        finally:
+            server.close()
+        self.assertEqual(reply.code, "HASH_MISMATCH")
+        self.assertEqual(reply.request_id, "req-2")
+        self.assertIn("size", reply.message)
+        self.assertEqual((self.directory / "target" / self.slot).read_bytes(), b"")
+
+    async def test_download_failure_is_reported_without_raising(self):
+        message = self._command(requestId="req-3")
+        message["payload"]["artifactUrl"] = _refused_url()
+        reply = await handle_command(
+            message,
+            pi_serial="PI-1",
+            registry=self.registry,
+            by_id_dir=self.directory,
+            max_bytes=100,
+        )
+        self.assertEqual(reply.code, "DOWNLOAD_FAILED")
+        self.assertEqual(reply.request_id, "req-3")
         self.assertEqual((self.directory / "target" / self.slot).read_bytes(), b"")
 
     async def test_writes_header_and_file_without_changing_exec(self):
@@ -177,6 +226,120 @@ class CommandDecisionTests(unittest.IsolatedAsyncioTestCase):
             },
         )
         self.assertEqual(body, payload)
+
+
+class CommandResultTests(unittest.IsolatedAsyncioTestCase):
+    """보드가 결과를 내거나 실패했을 때 스프링에 돌아가는 답."""
+
+    async def asyncSetUp(self):
+        import tempfile
+
+        self._raw = tempfile.TemporaryDirectory()
+        self.directory = Path(self._raw.name)
+        self.server = _FileServer(b"")
+        self.server.start()
+
+    async def asyncTearDown(self):
+        self.server.close()
+        self._raw.cleanup()
+
+    async def _run(self, slot: str, serial: str, exec_info: dict, request_id: str | None = "req-9"):
+        _link(self.directory, slot)
+        registry = PortRegistry()
+        registry.apply_scan([(slot, serial)])
+        message = {
+            "type": "command",
+            "serialCode": serial,
+            "usbSlot": slot,
+            "payload": {"artifactUrl": self.server.url, "sha256": _sha256(b""), "size": 0, "exec": exec_info},
+        }
+        if request_id is not None:
+            message["requestId"] = request_id
+        return await handle_command(
+            message,
+            pi_serial="PI-1",
+            registry=registry,
+            by_id_dir=self.directory,
+            max_bytes=100,
+        )
+
+    async def test_board_result_is_a_report_with_the_request_id(self):
+        info = {"type": "info", "proto": 2}
+        with patch("app.board.esp32.run_uart_command", return_value=info):
+            reply = await self._run("usb-esp32_AABB-if00", "AABB", {"kind": "esp32Uart", "command": "m"})
+        body = json.loads(reply.model_dump_json(by_alias=True))
+        self.assertEqual(body["type"], "report")
+        self.assertEqual(body["requestId"], "req-9")
+        self.assertEqual(body["serialCode"], "AABB")
+        self.assertEqual(body["payload"]["uart"], info)
+
+    async def test_report_request_id_is_null_when_the_command_had_none(self):
+        with patch("app.board.esp32.run_uart_command", return_value={"type": "info"}):
+            reply = await self._run("usb-esp32_AABB-if00", "AABB", {"kind": "esp32Uart", "command": "m"}, None)
+        self.assertIsNone(json.loads(reply.model_dump_json(by_alias=True))["requestId"])
+
+    async def test_board_failure_is_an_exception_with_code_and_message(self):
+        with patch("app.board.esp32.run_uart_command", side_effect=UartCommandError("m: 응답 없음")):
+            reply = await self._run("usb-esp32_AABB-if00", "AABB", {"kind": "esp32Uart", "command": "m"})
+        body = json.loads(reply.model_dump_json(by_alias=True))
+        self.assertEqual(body["type"], "BoriException")
+        self.assertEqual(body["code"], "UART_FAILED")
+        self.assertEqual(body["requestId"], "req-9")
+        self.assertEqual(body["message"], "m: 응답 없음")
+
+    async def test_rejected_model_package_is_an_exception(self):
+        reply = await self._run("usb-esp32_AABB-if00", "AABB", {"kind": "esp32Model"})
+        self.assertEqual(reply.code, "INVALID_PACKAGE")
+
+    async def test_unfinished_board_is_not_supported(self):
+        reply = await self._run("usb-rpi3_AABB-if00", "AABB", {})
+        self.assertEqual(reply.code, "BOARD_NOT_SUPPORTED")
+        self.assertEqual(reply.request_id, "req-9")
+
+    async def test_unexpected_board_error_is_deploy_failed(self):
+        with patch("app.board.esp32.Esp32Board.deliver", side_effect=RuntimeError("boom")):
+            reply = await self._run("usb-esp32_AABB-if00", "AABB", {"kind": "esp32Model"})
+        self.assertEqual(reply.code, "DEPLOY_FAILED")
+        self.assertEqual(reply.message, "boom")
+
+
+class OnCommandTests(unittest.IsolatedAsyncioTestCase):
+    async def _send(self, raw: str) -> list[dict]:
+        import tempfile
+
+        sent: list[dict] = []
+
+        async def send(text: str) -> None:
+            sent.append(json.loads(text))
+
+        with tempfile.TemporaryDirectory() as raw_dir:
+            await on_command(
+                raw,
+                send=send,
+                pi_serial="PI-1",
+                registry=PortRegistry(),
+                by_id_dir=Path(raw_dir),
+                max_bytes=100,
+                report_reader=ReportReader(),
+            )
+        return sent
+
+    async def test_text_that_is_not_json_is_answered(self):
+        sent = await self._send("{not json")
+        self.assertEqual([item["code"] for item in sent], ["INVALID_COMMAND"])
+        self.assertIsNone(sent[0]["usbSlot"])
+        self.assertIsNone(sent[0]["requestId"])
+
+    async def test_json_that_is_not_an_object_is_answered(self):
+        sent = await self._send("[1, 2]")
+        self.assertEqual([item["code"] for item in sent], ["INVALID_COMMAND"])
+
+    async def test_other_message_types_are_ignored(self):
+        self.assertEqual(await self._send(json.dumps({"type": "ping"})), [])
+
+    async def test_broken_command_is_answered_once(self):
+        sent = await self._send(json.dumps({"type": "command", "requestId": "req-4"}))
+        self.assertEqual([(item["code"], item["requestId"]) for item in sent], [("INVALID_COMMAND", "req-4")])
 
 
 class CommandSocketTests(unittest.IsolatedAsyncioTestCase):
@@ -247,6 +410,63 @@ class CommandSocketTests(unittest.IsolatedAsyncioTestCase):
                         written = (directory / "target" / "usb-FTDI_FT232R_AAA-if00").read_bytes()
                         self.assertTrue(written.endswith(payload))
                         self.assertIn(b'"kind":"code"', written)
+                    finally:
+                        task.cancel()
+                        with self.assertRaises(asyncio.CancelledError):
+                            await task
+        finally:
+            server.close()
+
+    async def test_download_failure_keeps_socket_open(self):
+        import tempfile
+
+        payload = b"model"
+        server = _FileServer(payload)
+        server.start()
+        slot = "usb-FTDI_FT232R_AAA-if00"
+        connections = 0
+
+        def command(url: str) -> str:
+            return json.dumps(
+                {
+                    "type": "command",
+                    "serialCode": "AAA",
+                    "usbSlot": slot,
+                    "payload": {
+                        "artifactUrl": url,
+                        "sha256": _sha256(payload),
+                        "size": len(payload),
+                        "exec": {"kind": "code"},
+                    },
+                }
+            )
+
+        async def handler(websocket):
+            nonlocal connections
+            connections += 1
+            async for raw in websocket:
+                if json.loads(raw)["type"] == "initConnect" and connections == 1:
+                    await websocket.send(command(_refused_url()))
+                    await websocket.send(command(server.url))
+
+        try:
+            with tempfile.TemporaryDirectory() as raw:
+                directory = Path(raw)
+                _link(directory, slot)
+                async with websockets.serve(handler, "127.0.0.1", 0) as socket_server:
+                    port = socket_server.sockets[0].getsockname()[1]
+                    settings = Settings(
+                        spring_ws_url=f"ws://127.0.0.1:{port}",
+                        pi_serial_code="PI-1",
+                        usb_by_id_dir=str(directory),
+                        usb_poll_seconds=1,
+                        artifact_max_bytes=100,
+                    )
+                    task = asyncio.create_task(run_spring_session(settings, LinkState()))
+                    try:
+                        await _wait_until(lambda: (directory / "target" / slot).stat().st_size > 0)
+                        self.assertTrue((directory / "target" / slot).read_bytes().endswith(payload))
+                        self.assertEqual(connections, 1)
                     finally:
                         task.cancel()
                         with self.assertRaises(asyncio.CancelledError):

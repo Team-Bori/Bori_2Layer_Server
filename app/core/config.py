@@ -5,6 +5,9 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     spring_ws_url: str = ""
+    spring_ws_token: str = ""
+    # relay: 실제 스프링(Bori_1Layer_Server) 규격. legacy: mock/layer1 이 쓰는 command/report 규격
+    spring_protocol: str = "relay"
     pi_serial_code: str = ""
     usb_by_id_dir: str = "/dev/serial/by-id"
     usb_poll_seconds: float = 1.0

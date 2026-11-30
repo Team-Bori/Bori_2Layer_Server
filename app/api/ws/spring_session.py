@@ -16,10 +16,46 @@ from app.service.report import ReportReader
 
 log = logging.getLogger(__name__)
 
+# 끊긴 동안 보내지 못한 command 의 답을 이만큼까지 들고 있다가 다시 붙으면 보낸다.
+OUTBOX_LIMIT = 20
+
+
+class Outbox:
+    """command 의 답(report, BoriException)을 소켓이 끊겨도 잃지 않게 한다.
+
+    모델을 쓰는 데 몇 분이 걸려서 그 사이 소켓이 끊길 수 있다. 답에는 requestId 가 있어 늦게 가도 스프링이 짝을 맞춘다.
+    """
+
+    def __init__(self, limit: int = OUTBOX_LIMIT) -> None:
+        self._limit = limit
+        self._waiting: list[str] = []
+
+    def __len__(self) -> int:
+        return len(self._waiting)
+
+    async def send(self, send, text: str) -> None:
+        try:
+            await send(text)
+        except websockets.ConnectionClosed:
+            self._waiting.append(text)
+            del self._waiting[: -self._limit]
+            raise
+
+    async def flush(self, send) -> None:
+        while self._waiting:
+            await send(self._waiting[0])
+            self._waiting.pop(0)
+
 
 class LinkState:
     def __init__(self) -> None:
         self.pi_serial: str | None = None
+
+
+def auth_headers(token: str) -> dict[str, str]:
+    """스프링이 접속을 받을 때 확인하는 토큰. 없으면 헤더를 붙이지 않는다."""
+    token = token.strip()
+    return {"Authorization": f"Bearer {token}"} if token else {}
 
 
 async def run_spring_session(settings: Settings, state: LinkState) -> None:
@@ -36,12 +72,23 @@ async def run_spring_session(settings: Settings, state: LinkState) -> None:
     by_id_dir = Path(settings.usb_by_id_dir)
     registry = PortRegistry()
     report_reader = ReportReader()
+    outbox = Outbox()
 
     while True:
         try:
-            async with websockets.connect(settings.spring_ws_url) as websocket:
+            async with websockets.connect(
+                settings.spring_ws_url,
+                additional_headers=auth_headers(settings.spring_ws_token),
+            ) as websocket:
                 registry.apply_scan(scan_ports(by_id_dir))
                 await send_init_connect(websocket.send, state.pi_serial, registry)
+                if len(outbox):
+                    log.info("끊긴 동안 보내지 못한 답 %d개를 보냅니다.", len(outbox))
+                    await outbox.flush(websocket.send)
+
+                async def answer(text: str, send=websocket.send) -> None:
+                    await outbox.send(send, text)
+
                 watch = asyncio.create_task(
                     watch_ports(
                         by_id_dir,
@@ -65,7 +112,7 @@ async def run_spring_session(settings: Settings, state: LinkState) -> None:
                     async for raw in websocket:
                         await on_command(
                             raw,
-                            send=websocket.send,
+                            send=answer,
                             pi_serial=state.pi_serial,
                             registry=registry,
                             by_id_dir=by_id_dir,

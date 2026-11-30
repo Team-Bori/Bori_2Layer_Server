@@ -5,6 +5,33 @@ from pydantic import BaseModel, Field
 from app.core.registry import PortRegistry
 
 
+# command 가 실패한 이유. 앞의 셋은 접수 단계, 나머지는 접수한 뒤 파일을 받거나 보드에 넣다가 난 실패다.
+ExceptionCode = Literal[
+    "UNKNOWN_PORT",
+    "PORT_CLOSED",
+    "OVERSIZE",
+    "INVALID_COMMAND",
+    "DOWNLOAD_FAILED",
+    "HASH_MISMATCH",
+    "BOARD_NOT_SUPPORTED",
+    "INVALID_PACKAGE",
+    "UNSUPPORTED_FORMAT",
+    "MODEL_OVERSIZE",
+    "FIRMWARE_MISMATCH",
+    "BOARD_SILENT",
+    "ESPTOOL_MISSING",
+    "FLASH_FAILED",
+    "FLASH_TIMEOUT",
+    "BOOT_CHECK_FAILED",
+    "MODEL_LOAD_FAILED",
+    "UART_FAILED",
+    "MODEL_NOT_LOADED",
+    "NO_EVAL_SAMPLES",
+    "INVOKE_FAILED",
+    "DEPLOY_FAILED",
+]
+
+
 class PortStatus(BaseModel):
     usb_slot: str = Field(alias="usbSlot", description="/dev/serial/by-id 이름")
     serial_code: str = Field(alias="serialCode", description="보드 시리얼. cloud_board.serial_code와 같다")
@@ -32,6 +59,11 @@ class CommandPayload(BaseModel):
 
 class Command(BaseModel):
     type: Literal["command"]
+    request_id: str | None = Field(
+        default=None,
+        alias="requestId",
+        description="스프링이 붙이는 요청 ID. 파이는 이 command 의 report 나 BoriException 에 그대로 돌려준다",
+    )
     serial_code: str = Field(alias="serialCode", description="학생이 고른 보드 시리얼")
     usb_slot: str = Field(alias="usbSlot", description="그 보드가 꽂힌 USB 칸. 스프링이 initConnect로 알아 둔 값")
     payload: CommandPayload
@@ -42,16 +74,21 @@ class Command(BaseModel):
 class BoriExceptionMessage(BaseModel):
     type: Literal["BoriException"] = "BoriException"
     pi_serial: str = Field(alias="piSerial", description="파이 시리얼")
-    usb_slot: str | None = Field(default=None, alias="usbSlot", description="대상 칸")
-    code: Literal["UNKNOWN_PORT", "PORT_CLOSED", "OVERSIZE"] = Field(
-        description="UNKNOWN_PORT: 칸이 없거나 시리얼이 다름. PORT_CLOSED: 꺼져 있거나 장치 경로가 없음. OVERSIZE: 크기가 범위를 벗어남"
-    )
+    usb_slot: str | None = Field(default=None, alias="usbSlot", description="대상 칸. command 를 읽지 못했으면 null")
+    request_id: str | None = Field(default=None, alias="requestId", description="실패한 command 의 requestId. 없었으면 null")
+    code: ExceptionCode = Field(description="실패한 이유. 목록은 docs/api.md 의 BoriException 표")
+    message: str | None = Field(default=None, description="사람이 읽을 설명. 없으면 null")
 
     model_config = {"populate_by_name": True, "title": "BoriException"}
 
 
 class Report(BaseModel):
     type: Literal["report"] = "report"
+    request_id: str | None = Field(
+        default=None,
+        alias="requestId",
+        description="이 결과를 낸 command 의 requestId. 명령 없이 보드가 스스로 낸 값이면 null",
+    )
     pi_serial: str = Field(alias="piSerial", description="파이가 붙인다")
     usb_slot: str = Field(alias="usbSlot", description="파이가 붙인다")
     serial_code: str = Field(alias="serialCode", description="보드 시리얼. 파이가 붙인다")
@@ -65,8 +102,10 @@ def build_report(
     usb_slot: str,
     serial_code: str,
     payload: dict[str, Any],
+    request_id: str | None = None,
 ) -> Report:
     return Report(
+        request_id=request_id,
         pi_serial=pi_serial,
         usb_slot=usb_slot,
         serial_code=serial_code,

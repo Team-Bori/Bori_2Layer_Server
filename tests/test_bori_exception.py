@@ -53,12 +53,14 @@ class BoriExceptionDecisionTests(unittest.IsolatedAsyncioTestCase):
 
     def _assert_shape(self, reply, code, usb_slot):
         body = json.loads(reply.model_dump_json(by_alias=True))
+        self.assertIsInstance(body.pop("message"), str)
         self.assertEqual(
             body,
             {
                 "type": "BoriException",
                 "piSerial": "PI-1",
                 "usbSlot": usb_slot,
+                "requestId": None,
                 "code": code,
             },
         )
@@ -96,9 +98,25 @@ class BoriExceptionDecisionTests(unittest.IsolatedAsyncioTestCase):
         reply = await self._reject({"type": "report", "payload": {}})
         self.assertIsNone(reply)
 
-    async def test_broken_command_is_not_an_exception(self):
-        reply = await self._reject({"type": "command"})
-        self.assertIsNone(reply)
+    async def test_broken_command_is_invalid_command(self):
+        reply = await self._reject({"type": "command", "requestId": "req-7", "usbSlot": SLOT})
+        self.assertEqual(reply.code, "INVALID_COMMAND")
+        self.assertEqual(reply.request_id, "req-7")
+        self.assertEqual(reply.usb_slot, SLOT)
+        self.assertIn("serialCode", reply.message)
+        self.assertIn("payload", reply.message)
+
+    async def test_broken_command_without_readable_fields_keeps_them_null(self):
+        reply = await self._reject({"type": "command", "requestId": 7, "usbSlot": ["x"]})
+        self.assertEqual(reply.code, "INVALID_COMMAND")
+        self.assertIsNone(reply.request_id)
+        self.assertIsNone(reply.usb_slot)
+
+    async def test_request_id_comes_back_on_the_exception(self):
+        reply = await self._reject(self._command(requestId="req-1", usbSlot="missing-slot"))
+        body = json.loads(reply.model_dump_json(by_alias=True))
+        self.assertEqual(body["requestId"], "req-1")
+        self.assertEqual(body["code"], "UNKNOWN_PORT")
 
 
 class BoriExceptionSocketTests(unittest.IsolatedAsyncioTestCase):
