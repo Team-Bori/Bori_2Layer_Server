@@ -1,0 +1,829 @@
+{
+  "version": 1,
+  "models": [
+    {
+      "model_id": "anomaly_ae_int8",
+      "name": "Anomalous sound detection autoencoder (fan, int8)",
+      "description": "기계(팬) 소리 10초 클립의 이상 여부 판정. DCASE 2023 Task 2 베이스라인 구조의 오토인코더로, 보드가 클립의 log-mel 벡터 32개를 재구성한 오차(MSE)를 이상 점수로 낸다. 비상업 데이터(CC BY-NC-SA 4.0) 사용.",
+      "task": "binary_score",
+      "firmware": "tflm_runtime",
+      "package_format": "BTF1",
+      "input": {
+        "shape": [
+          32,
+          640
+        ],
+        "dtype": "int8",
+        "scale": 0.0400221087038517,
+        "zero_point": -7,
+        "bytes": 20480
+      },
+      "output": {
+        "shape": [
+          1,
+          1
+        ],
+        "dtype": "int8",
+        "scale": 0.0021881298162043095,
+        "zero_point": -128,
+        "bytes": 1
+      },
+      "package": {
+        "size_bytes": 1323164,
+        "checksum": "0x3d201271",
+        "sha256": "0cfcdf19cdfdb49a603551d1582fb12685d8248068a9c7963e582eb5fc5a3532",
+        "tflite_bytes": 319176,
+        "arena_bytes": 0,
+        "eval_samples": 48,
+        "demo": true
+      },
+      "source": {
+        "model": "trained in this repository; architecture of the DCASE 2023 Task 2 autoencoder baseline (640-128x4-8-128x4-640, BatchNorm + ReLU)",
+        "baseline": "https://dcase.community/challenge2023/task-first-shot-unsupervised-anomalous-sound-detection-for-machine-condition-monitoring",
+        "train": "pc/models/anomaly_ae/train.py",
+        "license": "repository license (model weights); see dataset for the samples"
+      },
+      "dataset": {
+        "name": "DCASE 2023 Challenge Task 2 Development Dataset, machine type fan (MIMII DG)",
+        "url": "https://zenodo.org/records/7882613",
+        "doi": "10.5281/zenodo.7882613",
+        "version": "3.0",
+        "file": "dev_fan.zip (md5 9348591e96fb0ad499a1e33b082562fc)",
+        "license": "CC BY-NC-SA 4.0 (dataset 'Condition of use', Hitachi, Ltd. and NTT Corporation). NOTE: Zenodo metadata says CC BY 4.0; the dataset's own text says CC BY-NC-SA 4.0, which we follow",
+        "commercial_use": false,
+        "citation": [
+          "N. Harada, D. Niizumi, Y. Ohishi, D. Takeuchi, M. Yasuda. First-shot anomaly detection for machine condition monitoring: A domain generalization baseline. arXiv:2303.00455, 2023.",
+          "K. Dohi, T. Nishida, H. Purohit, R. Tanabe, T. Endo, M. Yamamoto, Y. Nikaido, Y. Kawaguchi. MIMII DG: sound dataset for malfunctioning industrial machine investigation and inspection for domain generalization task. DCASE 2022 Workshop, 31-35.",
+          "N. Harada, D. Niizumi, D. Takeuchi, Y. Ohishi, M. Yasuda, S. Saito. ToyADMOS2: another dataset of miniature-machine operating sounds for anomalous sound detection under domain shift conditions. DCASE 2021 Workshop, 1-5."
+        ],
+        "notes": "package eval/demo samples and test_data.npz are features of these clips: derived data under CC BY-NC-SA 4.0 (non-commercial, share-alike)"
+      },
+      "host": {
+        "arena_bytes_estimate": 78256,
+        "check_tool": "tflite-micro (pip, TFLM reference kernels, x86_64)",
+        "eval_samples": 48,
+        "eval_accuracy_int8": 0.625,
+        "test_clips": 200,
+        "float_all_vectors": {
+          "auc_source": 0.7966,
+          "auc_target": 0.2838,
+          "pauc": 0.5374
+        },
+        "float_k32": {
+          "auc_source": 0.7976,
+          "auc_target": 0.2842,
+          "pauc": 0.5374
+        },
+        "int8_k32": {
+          "auc_source": 0.7933,
+          "auc_target": 0.284,
+          "pauc": 0.5371
+        },
+        "int8_decision": {
+          "source": {
+            "accuracy": 0.61,
+            "normal_ok": 0.62,
+            "anomaly_found": 0.6
+          },
+          "target": {
+            "accuracy": 0.5,
+            "normal_ok": 0.0,
+            "anomaly_found": 1.0
+          },
+          "all": 0.555
+        },
+        "dcase2023_baseline_fan": {
+          "auc_source": 0.8019,
+          "auc_target": 0.3618,
+          "pauc": 0.5904
+        },
+        "metric_definition": "DCASE 2023: AUC per domain = normals of that domain vs all anomalies; pAUC p=0.1 over all clips, sklearn max_fpr (McClish)"
+      },
+      "board": {
+        "measured_at": "2026-10-07",
+        "firmware": "tflm_runtime 58964e0",
+        "cpu_freq_mhz": 240,
+        "latency_us": {
+          "bench_avg": 685344.7,
+          "bench_min": 685343,
+          "bench_max": 685347,
+          "bench_iterations": 3,
+          "eval_avg": 685306.4,
+          "demo_single": 685377
+        },
+        "arena_used_bytes": 76684,
+        "arena_alloc_bytes": 154624,
+        "max_arena_bytes": 155648,
+        "eval_samples": 48,
+        "eval_accuracy": 0.625,
+        "eval_wall_ms": 33124,
+        "stream_test": {
+          "samples": 48,
+          "accuracy": 0.625,
+          "baud": 921600,
+          "wall_s": 43.781,
+          "transport_retries": 0
+        },
+        "full_test_stream": {
+          "clips": 200,
+          "auc_source": 0.7928,
+          "auc_target": 0.284,
+          "pauc": 0.5368,
+          "wall_s": 182.2,
+          "invoke_errors": 0
+        },
+        "demo_score": 0.229754,
+        "heap_free_loaded": 123932
+      },
+      "package_path": "models/anomaly_ae_int8/default_model.bin"
+    },
+    {
+      "model_id": "cnn_mnist_int8",
+      "name": "MNIST small CNN (int8)",
+      "description": "28x28 흑백 손글씨 숫자(0~9) 분류 소형 CNN. 이미지 입력 + 합성곱 구조의 대표 예제이자 사용자 모델 업로드 템플릿.",
+      "task": "classification",
+      "firmware": "tflm_runtime",
+      "package_format": "BTF1",
+      "input": {
+        "shape": [
+          1,
+          28,
+          28,
+          1
+        ],
+        "dtype": "int8",
+        "scale": 0.003921568859368563,
+        "zero_point": -128,
+        "bytes": 784
+      },
+      "output": {
+        "shape": [
+          1,
+          10
+        ],
+        "dtype": "int8",
+        "scale": 0.00390625,
+        "zero_point": -128,
+        "bytes": 10
+      },
+      "package": {
+        "size_bytes": 169216,
+        "checksum": "0xde62e6eb",
+        "sha256": "1c3f60dce4b1aa9e5071cd39d6148edc1af74d4ddb6cbd08be5600ec46ad90de",
+        "tflite_bytes": 10552,
+        "arena_bytes": 0,
+        "eval_samples": 200,
+        "demo": true
+      },
+      "source": {
+        "model": "trained in this repository",
+        "train": "pc/models/cnn_mnist/train.py",
+        "license": "repository license (model weights); see dataset for the samples"
+      },
+      "dataset": {
+        "name": "MNIST",
+        "url": "https://storage.googleapis.com/tensorflow/tf-keras-datasets/mnist.npz",
+        "loader": "tf.keras.datasets.mnist.load_data()",
+        "split": "official 60k train / 10k test",
+        "license": "CC BY-SA 3.0 (Yann LeCun, Corinna Cortes)",
+        "attribution": "Y. LeCun, C. Cortes, C. J. C. Burges, The MNIST database of handwritten digits",
+        "notes": "package eval/demo samples and test_data.npz are derived MNIST test images (quantized) and stay under CC BY-SA 3.0"
+      },
+      "host": {
+        "arena_bytes_estimate": 9600,
+        "check_tool": "tflite-micro (pip, TFLM reference kernels, x86_64)",
+        "eval_samples": 200,
+        "eval_accuracy_int8": 0.995,
+        "float_test_accuracy": 0.9828,
+        "int8_test_accuracy": 0.9826,
+        "test_samples": 10000,
+        "int8_reference": "TF Lite interpreter, full MNIST test set"
+      },
+      "board": {
+        "measured_at": "2026-10-07",
+        "firmware": "tflm_runtime 58964e0",
+        "cpu_freq_mhz": 240,
+        "latency_us": {
+          "bench_avg": 21356.8,
+          "bench_min": 21356,
+          "bench_max": 21361,
+          "bench_iterations": 93,
+          "eval_avg": 21401.4
+        },
+        "arena_used_bytes": 8524,
+        "max_arena_bytes": 155648,
+        "eval_samples": 200,
+        "eval_accuracy": 0.995,
+        "eval_wall_ms": 4335
+      },
+      "package_path": "models/cnn_mnist_int8/default_model.bin"
+    },
+    {
+      "model_id": "har_imu_int8",
+      "name": "Human activity recognition 1D CNN (int8)",
+      "description": "스마트폰 IMU 원시 신호 2.56초 창(50Hz × 128, 9채널)으로 걷기·계단 오르기·계단 내려가기·앉기·서기·눕기 6가지 동작 분류. 센서 시계열 대표 모델.",
+      "task": "classification",
+      "firmware": "tflm_runtime",
+      "package_format": "BTF1",
+      "input": {
+        "shape": [
+          1,
+          128,
+          9
+        ],
+        "dtype": "int8",
+        "scale": 0.08275828510522842,
+        "zero_point": 7,
+        "bytes": 1152
+      },
+      "output": {
+        "shape": [
+          1,
+          6
+        ],
+        "dtype": "int8",
+        "scale": 0.00390625,
+        "zero_point": -128,
+        "bytes": 6
+      },
+      "package": {
+        "size_bytes": 185400,
+        "checksum": "0x02621d69",
+        "sha256": "520363594d193fbd644d3f3f7c39fa3f3f591c29dbb86e032fb4b620526bbe21",
+        "tflite_bytes": 10520,
+        "arena_bytes": 0,
+        "eval_samples": 150,
+        "demo": true
+      },
+      "source": {
+        "model": "trained in this repository",
+        "train": "pc/models/har_imu/train.py",
+        "license": "repository license (model weights); see dataset for the samples"
+      },
+      "dataset": {
+        "name": "Human Activity Recognition Using Smartphones (UCI)",
+        "url": "https://archive.ics.uci.edu/dataset/240/human+activity+recognition+using+smartphones",
+        "download": "https://archive.ics.uci.edu/static/public/240/human+activity+recognition+using+smartphones.zip",
+        "zip_sha256": "c00b803081a5c797cd5e4b83700a9810b38d53d9d84e01917e090e1fdbc81031",
+        "version": "donated 2012-12-09, DOI 10.24432/C54S4K",
+        "split": "official train (21 subjects) / test (9 subjects), subjects disjoint",
+        "license": "CC BY 4.0",
+        "citation": "D. Anguita, A. Ghio, L. Oneto, X. Parra, J. L. Reyes-Ortiz. A Public Domain Dataset for Human Activity Recognition Using Smartphones. ESANN 2013."
+      },
+      "host": {
+        "arena_bytes_estimate": 7120,
+        "check_tool": "tflite-micro (pip, TFLM reference kernels, x86_64)",
+        "eval_samples": 150,
+        "eval_accuracy_int8": 0.9267,
+        "float_test_accuracy": 0.9203,
+        "int8_test_accuracy": 0.9182,
+        "test_windows": 2947,
+        "int8_reference": "TF Lite interpreter, full test split",
+        "confusion_int8": [
+          [
+            492,
+            0,
+            4,
+            0,
+            0,
+            0
+          ],
+          [
+            13,
+            435,
+            23,
+            0,
+            0,
+            0
+          ],
+          [
+            1,
+            13,
+            406,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            7,
+            0,
+            398,
+            86,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            91,
+            441,
+            0
+          ],
+          [
+            0,
+            3,
+            0,
+            0,
+            0,
+            534
+          ]
+        ]
+      },
+      "board": {
+        "measured_at": "2026-10-07",
+        "firmware": "tflm_runtime 58964e0",
+        "cpu_freq_mhz": 240,
+        "latency_us": {
+          "bench_avg": 16012.5,
+          "bench_min": 16008,
+          "bench_max": 16016,
+          "bench_iterations": 124,
+          "eval_avg": 16053.1
+        },
+        "arena_used_bytes": 5932,
+        "max_arena_bytes": 155648,
+        "eval_samples": 150,
+        "eval_accuracy": 0.9267,
+        "eval_wall_ms": 2438
+      },
+      "package_path": "models/har_imu_int8/default_model.bin"
+    },
+    {
+      "model_id": "kws_micro_speech_int8",
+      "name": "Keyword spotting yes/no (TFLM micro_speech, int8)",
+      "description": "1초 음성의 스펙트로그램 특징(49 프레임 × 40 채널)으로 silence / unknown / yes / no를 분류. 오디오 계열 대표 모델. 음성→특징 변환은 호스트에서 한다.",
+      "task": "classification",
+      "firmware": "tflm_runtime",
+      "package_format": "BTF1",
+      "input": {
+        "shape": [
+          1,
+          1960
+        ],
+        "dtype": "int8",
+        "scale": 0.10171568393707275,
+        "zero_point": -128,
+        "bytes": 1960
+      },
+      "output": {
+        "shape": [
+          1,
+          4
+        ],
+        "dtype": "int8",
+        "scale": 0.00390625,
+        "zero_point": -128,
+        "bytes": 4
+      },
+      "package": {
+        "size_bytes": 335284,
+        "checksum": "0x94138a96",
+        "sha256": "3dc10aba20bbd2bcf1eb7c90898ca90c89f52aeb242ae533351fda01caa9a791",
+        "tflite_bytes": 18800,
+        "arena_bytes": 0,
+        "eval_samples": 160,
+        "demo": true
+      },
+      "source": {
+        "url": "https://github.com/tensorflow/tflite-micro/tree/22c2469a233981012ac16ad849f59c7105655aa9/tensorflow/lite/micro/examples/micro_speech",
+        "file": "models/micro_speech_quantized.tflite (unchanged)",
+        "commit": "22c2469a233981012ac16ad849f59c7105655aa9",
+        "sha256": "09e5e2a9dfb2d8ed78802bf18ce297bff54281a66ca18e0c23d69ca14f822a83",
+        "preprocessor_sha256": "278949d197166fb8b580c0bdc94e902fb709fec0569dcf5766816b28285440e5",
+        "license": "Apache-2.0 (Copyright The TensorFlow Authors)",
+        "prepare": "pc/models/kws_micro_speech/prepare.py"
+      },
+      "dataset": {
+        "name": "Speech Commands v0.02 test set",
+        "url": "https://storage.googleapis.com/download.tensorflow.org/data/speech_commands_test_set_v0.02.tar.gz",
+        "sha256": "cc2a00c1147c2254e9be3fa0f779d8c17421dc349b86366567a8edfa9acd51df",
+        "license": "CC BY 4.0",
+        "citation": "P. Warden. Speech Commands: A Dataset for Limited-Vocabulary Speech Recognition. arXiv:1804.03209, 2018.",
+        "category_mapping": "_silence_ -> silence, yes -> yes, no -> no, _unknown_ + down/go/left/off/on/right/stop/up -> unknown",
+        "notes": "package eval samples and test_data.npz are features computed from these clips (derived data, CC BY 4.0)"
+      },
+      "host": {
+        "arena_bytes_estimate": 7568,
+        "check_tool": "tflite-micro (pip, TFLM reference kernels, x86_64)",
+        "eval_samples": 160,
+        "eval_accuracy_int8": 0.8938,
+        "test_clips": 4890,
+        "int8_accuracy": 0.7808,
+        "balanced_accuracy": 0.8932,
+        "per_class_recall": {
+          "silence": 0.9828,
+          "unknown": 0.7239,
+          "yes": 0.9523,
+          "no": 0.9136
+        },
+        "confusion_int8": [
+          [
+            401,
+            5,
+            2,
+            0
+          ],
+          [
+            27,
+            2648,
+            323,
+            660
+          ],
+          [
+            3,
+            9,
+            399,
+            8
+          ],
+          [
+            2,
+            31,
+            2,
+            370
+          ]
+        ],
+        "int8_reference": "TFLM interpreter (pip tflite-micro), full Speech Commands v0.02 test set",
+        "weighted_accuracy_2_2_1_1": 0.9064
+      },
+      "board": {
+        "measured_at": "2026-10-07",
+        "firmware": "tflm_runtime 58964e0",
+        "cpu_freq_mhz": 240,
+        "latency_us": {
+          "bench_avg": 12249.9,
+          "bench_min": 12248,
+          "bench_max": 12254,
+          "bench_iterations": 162,
+          "eval_avg": 12335.2
+        },
+        "arena_used_bytes": 6812,
+        "max_arena_bytes": 155648,
+        "eval_samples": 160,
+        "eval_accuracy": 0.8938,
+        "eval_wall_ms": 2014
+      },
+      "package_path": "models/kws_micro_speech_int8/default_model.bin"
+    },
+    {
+      "model_id": "mlp_64_16_10_int8",
+      "name": "Digit MLP 64-16-10 (int8)",
+      "description": "8x8 handwritten digit classifier (scikit-learn digits), hand-written int8 kernel. Runs on the mlp firmware only.",
+      "task": "classification",
+      "firmware": "mlp",
+      "package_format": "MLP1",
+      "input": {
+        "shape": [
+          64
+        ],
+        "dtype": "int8"
+      },
+      "output": {
+        "shape": [
+          10
+        ],
+        "dtype": "int32 logits"
+      },
+      "package": {
+        "size_bytes": 1340,
+        "checksum": "0x12550a83"
+      },
+      "source": {
+        "model": "trained in this repository (pc/train.py)",
+        "license": "repository license"
+      },
+      "dataset": {
+        "name": "scikit-learn digits (UCI Optical Recognition of Handwritten Digits)",
+        "license": "CC BY 4.0"
+      },
+      "host": {},
+      "board": {
+        "measured_at": "2026-10-06",
+        "firmware": "mlp b2a7e8c (firmware/mlp.bin, model partition 0x200000)",
+        "cpu_freq_mhz": 160,
+        "latency_us": {
+          "bench_avg": 103.1,
+          "bench_iterations": 1000,
+          "demo_single": 115
+        },
+        "demo": "pred 5 = expected 5, logits identical to the protocol v1 example",
+        "notes": "same as before the partition change (103 us)"
+      },
+      "package_path": "models/mlp/default_model.bin"
+    },
+    {
+      "model_id": "mlperf_kws_dscnn_int8",
+      "name": "MLPerf Tiny keyword spotting DS-CNN (int8)",
+      "description": "MLPerf Tiny 표준 벤치마크의 키워드 인식 참조 모델. 1초 음성의 MFCC(49×10)로 12개 범주(down, go, left, no, off, on, right, stop, up, yes, silence, unknown) 분류. 다른 MCU의 공개 MLPerf Tiny 결과와 비교용.",
+      "task": "classification",
+      "firmware": "tflm_runtime",
+      "package_format": "BTF1",
+      "input": {
+        "shape": [
+          1,
+          49,
+          10,
+          1
+        ],
+        "dtype": "int8",
+        "scale": 0.5847029089927673,
+        "zero_point": 83,
+        "bytes": 490
+      },
+      "output": {
+        "shape": [
+          1,
+          12
+        ],
+        "dtype": "int8",
+        "scale": 0.00390625,
+        "zero_point": -128,
+        "bytes": 12
+      },
+      "package": {
+        "size_bytes": 143668,
+        "checksum": "0x11ada3cc",
+        "sha256": "7792b32fbaa2df1a531a07f077df99164247a681e2421128b2c21948efe2c73b",
+        "tflite_bytes": 53936,
+        "arena_bytes": 0,
+        "eval_samples": 180,
+        "demo": true
+      },
+      "source": {
+        "url": "https://github.com/mlcommons/tiny/tree/4addd0fa08d216e20637637874e084895f289da4/benchmark/training/keyword_spotting",
+        "file": "trained_models/kws_ref_model.tflite (unchanged)",
+        "commit": "4addd0fa08d216e20637637874e084895f289da4",
+        "sha256": "aeea436800704fce17b17292e4412630ad856e9d777c044c64ef748a880bd0ae",
+        "license": "Apache-2.0 (MLCommons)",
+        "reported_accuracy": "about 92% on the Speech Commands v2 test set (trained_models/README.md)",
+        "benchmark": "MLPerf Tiny keyword spotting (KWS), EEMBC runner dataset kws01",
+        "paper": "C. Banbury et al. MLPerf Tiny Benchmark. NeurIPS 2021 Datasets and Benchmarks (arXiv:2106.07597): reference DS-CNN 91.6% on the full test set, quality target 90% top-1, 38.6K parameters"
+      },
+      "dataset": {
+        "name": "Speech Commands v0.02 test set (12-class)",
+        "url": "https://storage.googleapis.com/download.tensorflow.org/data/speech_commands_test_set_v0.02.tar.gz",
+        "sha256": "cc2a00c1147c2254e9be3fa0f779d8c17421dc349b86366567a8edfa9acd51df",
+        "license": "CC BY 4.0",
+        "citation": "P. Warden. Speech Commands: A Dataset for Limited-Vocabulary Speech Recognition. arXiv:1804.03209, 2018.",
+        "notes": "package eval samples and test_data.npz are MFCC features of these clips (derived data, CC BY 4.0). EEMBC kws01 inputs were only used for verification, not redistributed"
+      },
+      "host": {
+        "test_clips": 4890,
+        "int8_accuracy": 0.9166,
+        "per_class_recall": {
+          "down": 0.8793,
+          "go": 0.8557,
+          "left": 0.9345,
+          "no": 0.8988,
+          "off": 0.9104,
+          "on": 0.8864,
+          "right": 0.9066,
+          "stop": 0.9246,
+          "up": 0.8965,
+          "yes": 0.9284,
+          "silence": 0.9877,
+          "unknown": 0.9877
+        },
+        "eembc_kws01": {
+          "inputs": 1000,
+          "int8_accuracy_eembc_inputs": 0.902,
+          "matched_clips": 999,
+          "not_in_our_test_set": 1,
+          "accuracy_on_matched_eembc_inputs": 0.9029,
+          "accuracy_on_our_features_same_clips": 0.9039,
+          "predictions_differing": 1
+        },
+        "int8_reference": "TF Lite interpreter",
+        "arena_bytes_estimate": 24256,
+        "check_tool": "tflite-micro (pip, TFLM reference kernels, x86_64)",
+        "eval_samples": 180,
+        "eval_accuracy_int8": 0.9222
+      },
+      "board": {
+        "measured_at": "2026-10-07",
+        "firmware": "tflm_runtime 58964e0",
+        "cpu_freq_mhz": 240,
+        "latency_us": {
+          "bench_avg": 153728.4,
+          "bench_min": 153718,
+          "bench_max": 153754,
+          "bench_iterations": 13,
+          "eval_avg": 153812.1,
+          "stream_avg": 154153.8,
+          "demo_single": 154243
+        },
+        "arena_used_bytes": 22780,
+        "max_arena_bytes": 155648,
+        "eval_samples": 180,
+        "eval_accuracy": 0.9222,
+        "eval_wall_ms": 27905,
+        "stream_test": {
+          "samples": 180,
+          "accuracy": 0.9222,
+          "baud": 921600,
+          "wall_s": 29.375,
+          "transport_retries": 0
+        },
+        "heap_free_loaded": 123932
+      },
+      "package_path": "models/mlperf_kws_dscnn_int8/default_model.bin"
+    },
+    {
+      "model_id": "person_detection_int8",
+      "name": "Person detection 96x96 grayscale (TFLM person_detection, int8)",
+      "description": "96×96 흑백 이미지에 사람이 있는지 판별 (no_person / person). MobileNet v1 0.25, Visual Wake Words. 이 보드(PSRAM 없음)의 메모리 한계 시험 모델.",
+      "task": "classification",
+      "firmware": "tflm_runtime",
+      "package_format": "BTF1",
+      "input": {
+        "shape": [
+          1,
+          96,
+          96,
+          1
+        ],
+        "dtype": "int8",
+        "scale": 0.007843137718737125,
+        "zero_point": -1,
+        "bytes": 9216
+      },
+      "output": {
+        "shape": [
+          1,
+          2
+        ],
+        "dtype": "int8",
+        "scale": 0.00390625,
+        "zero_point": -128,
+        "bytes": 2
+      },
+      "package": {
+        "size_bytes": 863264,
+        "checksum": "0xe016d4ba",
+        "sha256": "7df0a7dab4d4f9d231ca14daea401a7ace7030f29e5803149af949f5dbae3b06",
+        "tflite_bytes": 300568,
+        "arena_bytes": 0,
+        "eval_samples": 60,
+        "demo": true
+      },
+      "source": {
+        "url": "https://github.com/tensorflow/tflite-micro/blob/22c2469a233981012ac16ad849f59c7105655aa9/tensorflow/lite/micro/models/person_detect.tflite",
+        "commit": "22c2469a233981012ac16ad849f59c7105655aa9",
+        "sha256": "808cfdfc0cf3a6fa6f6fa26bfa379ea97c16d5db7334637766e39c3408502e9d",
+        "license": "Apache-2.0 (Copyright The TensorFlow Authors)",
+        "architecture": "MobileNet v1, depth multiplier 0.25, grayscale 96x96",
+        "reported_accuracy": "about 84% (training_a_model.md, fully trained float model on VWW val after 1M steps)",
+        "prepare": "pc/models/person_detection/prepare.py"
+      },
+      "dataset": {
+        "name": "Visual Wake Words (from COCO 2014), val split = COCO minival (8,059 images)",
+        "vww_paper": "A. Chowdhery et al. Visual Wake Words Dataset. arXiv:1906.05721, 2019.",
+        "coco": "T.-Y. Lin et al. Microsoft COCO: Common Objects in Context. ECCV 2014.",
+        "annotations": "http://images.cocodataset.org/annotations/annotations_trainval2014.zip (sha256 031296bb...b009), license CC BY 4.0",
+        "minival_ids": "tensorflow/models 930a6f98 research/object_detection/data/mscoco_minival_ids.txt",
+        "label_rule": "person if a person box covers more than 0.5% of the image area",
+        "image_license_filter": "package samples only from COCO license ids 4 (CC BY 2.0), 5 (CC BY-SA 2.0), 7 (no known copyright restrictions), 8 (US Government Work); NonCommercial (1-3) and NoDerivs (6) excluded. List: image_licenses.csv",
+        "notes": "package samples and test_data.npz are resized grayscale derivatives of those images; CC BY / CC BY-SA attribution via image_licenses.csv"
+      },
+      "host": {
+        "vww_val_images": 2000,
+        "int8_accuracy_resize": 0.776,
+        "int8_accuracy_center_crop": 0.7835,
+        "recall_resize": {
+          "no_person": 0.7879,
+          "person": 0.7624
+        },
+        "confusion_resize": [
+          [
+            843,
+            227
+          ],
+          [
+            221,
+            709
+          ]
+        ],
+        "int8_reference": "TFLM interpreter (pip tflite-micro)",
+        "arena_bytes_estimate": 85264,
+        "check_tool": "tflite-micro (pip, TFLM reference kernels, x86_64)",
+        "eval_samples": 60,
+        "eval_accuracy_int8": 0.8667
+      },
+      "board": {
+        "measured_at": "2026-10-07",
+        "firmware": "tflm_runtime 58964e0",
+        "cpu_freq_mhz": 240,
+        "latency_us": {
+          "bench_avg": 382652.2,
+          "bench_min": 382647,
+          "bench_max": 382661,
+          "bench_iterations": 6,
+          "eval_avg": 382641.2
+        },
+        "arena_used_bytes": 82300,
+        "max_arena_bytes": 155648,
+        "eval_samples": 60,
+        "eval_accuracy": 0.8667,
+        "eval_wall_ms": 23097,
+        "stream_test": {
+          "samples": 60,
+          "accuracy": 0.8667,
+          "baud": 921600,
+          "wall_s": 29.234,
+          "transport_retries": 0,
+          "avg_us": 382657.6
+        },
+        "responsiveness": {
+          "m_requests": 26,
+          "m_answered": 26,
+          "m_ms_median": 78,
+          "m_ms_max": 94,
+          "metrics_interval_s": [
+            5.44,
+            5.44,
+            5.43
+          ],
+          "metrics_avg_us_core1": 374913.0
+        },
+        "heap_free_loaded": 123932
+      },
+      "package_path": "models/person_detection_int8/default_model.bin"
+    },
+    {
+      "model_id": "sine_regression",
+      "name": "Sine regression (TFLM hello_world)",
+      "description": "Predicts sin(x) for x in [0, 2π). Smallest possible model; used to verify the tflm_runtime firmware (package loading, regression path, i/b/a/m/metrics).",
+      "task": "regression",
+      "firmware": "tflm_runtime",
+      "package_format": "BTF1",
+      "input": {
+        "shape": [
+          1,
+          1
+        ],
+        "dtype": "int8",
+        "scale": 0.024480115622282028,
+        "zero_point": -128,
+        "bytes": 1
+      },
+      "output": {
+        "shape": [
+          1,
+          1
+        ],
+        "dtype": "int8",
+        "scale": 0.008290956728160381,
+        "zero_point": 5,
+        "bytes": 1
+      },
+      "package": {
+        "size_bytes": 3272,
+        "checksum": "0xfc8a647d",
+        "sha256": "5bbd17800c41f4525afc77ecb060a9f9cef15b3cb40a10b2d3e34b1f3583fc94",
+        "tflite_bytes": 2704,
+        "arena_bytes": 0,
+        "eval_samples": 64,
+        "demo": true
+      },
+      "source": {
+        "url": "https://github.com/tensorflow/tflite-micro/tree/22c2469a233981012ac16ad849f59c7105655aa9/tensorflow/lite/micro/examples/hello_world",
+        "file": "tensorflow/lite/micro/examples/hello_world/models/hello_world_int8.tflite",
+        "commit": "22c2469a233981012ac16ad849f59c7105655aa9",
+        "sha256": "505ee4fae7fa46ab67bea4c08b4969eb3eb8b9114c50595ec4a29d9a27993202",
+        "license": "Apache-2.0",
+        "prepare": "pc/models/sine_regression/prepare.py"
+      },
+      "dataset": {
+        "name": "synthetic: y = sin(x)",
+        "license": "n/a (generated)"
+      },
+      "host": {
+        "arena_bytes_estimate": 1456,
+        "check_tool": "tflite-micro (pip, TFLM reference kernels, x86_64)",
+        "eval_samples": 64,
+        "eval_accuracy_int8": 1.0,
+        "eval_mean_abs_err": 0.020747,
+        "eval_max_abs_err": 0.100464
+      },
+      "board": {
+        "measured_at": "2026-10-07",
+        "firmware": "tflm_runtime 58964e0",
+        "cpu_freq_mhz": 240,
+        "latency_us": {
+          "bench_avg": 41.7,
+          "bench_min": 41,
+          "bench_max": 47,
+          "bench_iterations": 1000,
+          "eval_avg": 44.6
+        },
+        "arena_used_bytes": 716,
+        "max_arena_bytes": 155648,
+        "eval_samples": 64,
+        "eval_accuracy": 1.0,
+        "eval_wall_ms": 3,
+        "eval_mean_abs_err": 0.0207465
+      },
+      "package_path": "models/sine_regression/default_model.bin"
+    }
+  ]
+}
