@@ -6,6 +6,7 @@ import uvicorn
 from fastapi import FastAPI
 
 from app.api.openapi import build_openapi
+from app.api.ws.relay_session import run_relay_session
 from app.api.ws.spring_session import LinkState, run_spring_session
 from app.core.config import get_settings
 
@@ -16,7 +17,9 @@ logging.basicConfig(level=logging.INFO)
 async def lifespan(app: FastAPI):
     settings = get_settings()
     state = LinkState()
-    task = asyncio.create_task(run_spring_session(settings, state))
+    # legacy 는 mock/layer1 용 command/report 규격, 그 외에는 실제 스프링 규격
+    session = run_spring_session if settings.spring_protocol == "legacy" else run_relay_session
+    task = asyncio.create_task(session(settings, state))
     yield
     task.cancel()
     try:
