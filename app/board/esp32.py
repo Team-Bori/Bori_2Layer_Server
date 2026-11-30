@@ -1,0 +1,140 @@
+import logging
+from pathlib import Path
+
+from app.api.uart.presentation import decode_line, encode_command
+from app.board.final_board import BoardFailure, BoardJob, FinalBoard, register
+from app.service.model_archive import ArchiveError, extract_board_file
+from app.service.model_flash import MODEL_PARTITION_BYTES, ModelFlashError, deploy_model
+from app.service.report import ReportReader
+from app.service.uart_exchange import (
+    UartBoardError,
+    UartCommandError,
+    run_uart_command,
+    uart_command_from_exec,
+    uart_message_to_report_payload,
+)
+
+log = logging.getLogger(__name__)
+
+# 모델 칸(2MB) 초과는 접수 단계의 OVERSIZE(파일 상한)와 다른 이유라 코드를 나눈다.
+_MODEL_CODES = {"oversize": "MODEL_OVERSIZE"}
+
+
+# 보드가 명령을 거절하며 준 코드 중 이유가 분명한 것. 나머지는 UART_FAILED 로 올린다.
+_BOARD_CODES = {
+    "model_not_loaded": "MODEL_NOT_LOADED",
+    "no_eval_samples": "NO_EVAL_SAMPLES",
+    "invoke_failed": "INVOKE_FAILED",
+}
+
+
+def _exception_code(flash_code: str) -> str:
+    return _MODEL_CODES.get(flash_code, flash_code.upper())
+
+
+class Esp32Board(FinalBoard):
+    """BTF1 패키지를 모델 칸에 쓰고, 한 바이트 명령으로 실행한다."""
+
+    kind = "esp32"
+
+    @classmethod
+    def matches(cls, usb_slot: str) -> bool:
+        name = usb_slot.lower()
+        if "espressif" in name or "esp32" in name:
+            return True
+        # 시연: QinHeng CH9102 USB-serial (Espressif JTAG 이름이 아님)
+        return "1a86" in name and "single_serial" in name
+
+    def deliver(self, job: BoardJob) -> dict:
+        command = uart_command_from_exec(job.exec_info)
+        if command is not None:
+            return self._run_uart_command(job, command)
+        return self.place_model(job)
+
+    def place_model(self, job: BoardJob) -> dict:
+        """BTF1 패키지를 0x200000 모델 칸에 쓴다. 체크섬이 같으면 쓰지 않는다.
+
+        끝나면 보드 info 를 report payload 로 돌려준다. 어느 단계에서든 막히면 BoardFailure 를 던진다.
+        """
+        info = self._flash(job.device, job.file_path)
+        return uart_message_to_report_payload(info)
+
+    def _flash(self, device: Path, package: Path) -> dict:
+        try:
+            return deploy_model(device, package)
+        except ModelFlashError as error:
+            log.error("모델 올리기 실패(%s): %s", error.code, error.message)
+            raise BoardFailure(_exception_code(error.code), error.message) from error
+        except (UartCommandError, OSError, ValueError) as error:
+            log.exception("모델 올리기 중 예기치 않은 오류")
+            raise BoardFailure("DEPLOY_FAILED", str(error)) from error
+
+    def install(self, device: Path, archive: Path, workdir: Path, folder: str = "") -> None:
+        """저장소 zip 의 bori.yaml 이 가리키는 BTF1 패키지를 모델 칸에 쓴다. 펌웨어 자체는 쓰지 않는다."""
+        package = workdir / "model.bin"
+        try:
+            extract_board_file(archive, package, MODEL_PARTITION_BYTES, folder)
+        except ArchiveError as error:
+            raise BoardFailure("INVALID_PACKAGE", str(error)) from error
+        self._flash(device, package)
+
+    def sample(self, device: Path) -> dict:
+        body = self._ask(device, "i")
+        latency = body.get("latency_us")
+        memory = body.get("memory") if isinstance(body.get("memory"), dict) else {}
+        total, free = memory.get("heap_total"), memory.get("heap_free")
+        result: dict = {"fps": None, "latencyMs": None, "memPct": None}
+        if isinstance(latency, (int, float)) and latency > 0:
+            result["fps"] = round(1_000_000.0 / latency, 3)
+            result["latencyMs"] = round(latency / 1000.0, 3)
+        if isinstance(total, (int, float)) and total > 0 and isinstance(free, (int, float)):
+            result["memPct"] = round((1.0 - free / total) * 100.0, 2)
+        label = body.get("label")
+        shown = f"{label} {body.get('score')}" if label is not None else f"output {body.get('output')}"
+        result["line"] = f"{result['latencyMs']} ms · {shown}"
+        return result
+
+    def evaluate(self, device: Path) -> float | None:
+        try:
+            body = self._ask(device, "a")
+        except BoardFailure as error:
+            if error.code == "NO_EVAL_SAMPLES":
+                return None
+            raise
+        accuracy = body.get("accuracy")
+        return round(accuracy * 100.0, 2) if isinstance(accuracy, (int, float)) else None
+
+    def _ask(self, device: Path, command: str) -> dict:
+        try:
+            return run_uart_command(device, command)
+        except UartBoardError as error:
+            raise BoardFailure(_BOARD_CODES.get(error.code, "UART_FAILED"), str(error)) from error
+        except (UartCommandError, OSError, ValueError) as error:
+            raise BoardFailure("UART_FAILED", str(error)) from error
+
+    def _run_uart_command(self, job: BoardJob, command: str) -> dict:
+        try:
+            body = run_uart_command(job.device, command)
+        except UartBoardError as error:
+            log.error("uart %s 를 보드가 거절했습니다: %s", command, error)
+            raise BoardFailure(_BOARD_CODES.get(error.code, "UART_FAILED"), str(error)) from error
+        except (UartCommandError, OSError, ValueError) as error:
+            log.error("uart %s 실패: %s", command, error)
+            raise BoardFailure("UART_FAILED", str(error)) from error
+        return uart_message_to_report_payload(body)
+
+    def invoke(self, command: str) -> bytes:
+        """m, i, b, a 를 한 바이트로 만든다. 포트에는 쓰지 않는다."""
+        return encode_command(command)
+
+    def read_reports(self, reader: ReportReader, usb_slot: str, device: Path) -> list[dict]:
+        reports: list[dict] = []
+        for line in reader.read_lines(usb_slot, device):
+            message = decode_line(line)
+            if message is None:
+                continue
+            reports.append(uart_message_to_report_payload(message.model_dump(exclude_unset=True)))
+        return reports
+
+
+register(Esp32Board)
