@@ -177,6 +177,30 @@ class CommandDecisionTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("size", reply.message)
         self.assertEqual((self.directory / "target" / self.slot).read_bytes(), b"")
 
+    async def test_file_larger_than_the_command_size_stops_the_download(self):
+        # Regression: L2 (2026-11-22 QA) — 다운로드 크기 상한이 없어 디스크가 찰 수 있었다
+        server = _FileServer(b"x" * 500_000)
+        server.start()
+        try:
+            message = self._command(requestId="req-big")
+            message["payload"]["artifactUrl"] = server.url
+            message["payload"]["size"] = 4
+            with patch("app.service.command.artifact_problem") as check:
+                reply = await handle_command(
+                    message,
+                    pi_serial="PI-1",
+                    registry=self.registry,
+                    by_id_dir=self.directory,
+                    max_bytes=100,
+                )
+        finally:
+            server.close()
+        # 끝까지 받은 뒤 크기를 비교한 것이 아니라 받는 도중에 멈췄다
+        check.assert_not_called()
+        self.assertEqual(reply.code, "HASH_MISMATCH")
+        self.assertIn("size", reply.message)
+        self.assertEqual((self.directory / "target" / self.slot).read_bytes(), b"")
+
     async def test_download_failure_is_reported_without_raising(self):
         message = self._command(requestId="req-3")
         message["payload"]["artifactUrl"] = _refused_url()

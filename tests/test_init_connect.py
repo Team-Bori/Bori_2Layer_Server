@@ -88,6 +88,16 @@ class RegistryTests(unittest.TestCase):
         self.assertTrue(registry.apply_scan(found))
         self.assertEqual([link.serial_code for link in registry.ports()], list("ABCDE"))
 
+    def test_port_over_the_limit_is_logged_once(self):
+        # Regression: L3 (2026-11-22 QA) — 여섯 번째 포트를 소리 없이 버렸다
+        registry = PortRegistry()
+        found = [(f"usb-DEV_{name}-if00", name) for name in "ABCDEF"]
+        with self.assertLogs("app.core.registry", level="WARNING") as logs:
+            registry.apply_scan(found)
+            registry.apply_scan(found)
+        self.assertEqual(len(logs.output), 1)
+        self.assertIn("usb-DEV_F-if00", logs.output[0])
+
     def test_unplug_keeps_slot_offline_and_replug_is_same_slot(self):
         registry = PortRegistry()
         slot = "usb-FTDI_FT232R_A1B2-if00"

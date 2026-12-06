@@ -8,7 +8,7 @@ from pydantic import ValidationError
 from app.board import BoardFailure, BoardJob, BoardNotReady, board_for
 from app.core.registry import PortLink, PortRegistry
 from app.schema.messages import BoriExceptionMessage, Command, Report, build_report
-from app.service.artifact import artifact_problem, download_artifact
+from app.service.artifact import ArtifactTooLarge, artifact_problem, download_artifact
 from app.service.usb_link import device_path
 
 log = logging.getLogger(__name__)
@@ -115,7 +115,13 @@ async def handle_command(
     with tempfile.TemporaryDirectory() as raw:
         archive = Path(raw) / "artifact"
         try:
-            await asyncio.to_thread(download_artifact, command.payload.artifact_url, archive)
+            await asyncio.to_thread(
+                download_artifact, command.payload.artifact_url, archive, command.payload.size
+            )
+        except ArtifactTooLarge:
+            problem = f"받은 파일이 command 의 size {command.payload.size}B 보다 큽니다."
+            log.error(problem)
+            return reject("HASH_MISMATCH", problem)
         except (OSError, ValueError) as error:
             log.exception("파일을 받지 못했습니다: %s", command.payload.artifact_url)
             return reject("DOWNLOAD_FAILED", f"artifactUrl 에서 파일을 받지 못했습니다. {error}")

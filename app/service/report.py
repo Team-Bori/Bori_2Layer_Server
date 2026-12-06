@@ -2,6 +2,8 @@ import json
 from pathlib import Path
 
 METRIC_KEYS = {"cpuPct", "memPct", "fps", "tempC", "powerW", "errorRate"}
+# 줄바꿈 없이 이만큼 쌓이면 정상 보드의 한 줄이 아니다. 버리지 않으면 매번 처음부터 다시 읽는다.
+MAX_PENDING_BYTES = 64 * 1024
 
 
 class ReportReader:
@@ -27,6 +29,8 @@ class ReportReader:
         if not chunk.endswith(b"\n"):
             newline = chunk.rfind(b"\n")
             if newline < 0:
+                if len(chunk) > MAX_PENDING_BYTES:
+                    self._offset[usb_slot] = size
                 return []
             self._offset[usb_slot] = offset + newline + 1
             chunk = chunk[: newline + 1]

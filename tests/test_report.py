@@ -52,6 +52,40 @@ class ReportReaderTests(unittest.TestCase):
             reports = reader.read_board_reports(SLOT, device)
             self.assertEqual(reports, [{"fps": 31.4, "tempC": 61.2, "powerW": None}])
 
+    def test_endless_line_without_newline_is_dropped(self):
+        # Regression: L4 (2026-11-22 QA) — 줄바꿈 없는 덩어리를 매번 처음부터 다시 읽었다
+        import tempfile
+
+        from app.service.report import MAX_PENDING_BYTES
+
+        with tempfile.TemporaryDirectory() as raw:
+            device = Path(raw) / SLOT
+            device.write_bytes(b"")
+            reader = ReportReader()
+            reader.read_lines(SLOT, device)
+            with device.open("ab") as port:
+                port.write(b"x" * (MAX_PENDING_BYTES + 1))
+            self.assertEqual(reader.read_lines(SLOT, device), [])
+            with device.open("ab") as port:
+                port.write(b'{"fps":1.0}\n')
+            # 버린 덩어리 뒤에 온 줄만 읽는다
+            self.assertEqual(reader.read_lines(SLOT, device), [b'{"fps":1.0}'])
+
+    def test_short_line_without_newline_waits_for_the_rest(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as raw:
+            device = Path(raw) / SLOT
+            device.write_bytes(b"")
+            reader = ReportReader()
+            reader.read_lines(SLOT, device)
+            with device.open("ab") as port:
+                port.write(b'{"fps":')
+            self.assertEqual(reader.read_lines(SLOT, device), [])
+            with device.open("ab") as port:
+                port.write(b'2.0}\n')
+            self.assertEqual(reader.read_lines(SLOT, device), [b'{"fps":2.0}'])
+
     def test_two_lines_keep_order(self):
         import tempfile
 
