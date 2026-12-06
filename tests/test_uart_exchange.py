@@ -100,6 +100,30 @@ class RunUartCommandTests(unittest.TestCase):
             self._run("a", line)
         self.assertEqual(caught.exception.code, "unknown_command")
 
+    def test_busy_port_on_write_is_retried(self):
+        # Regression: 비블로킹 포트에 명령을 쓰는 순간 EAGAIN 이 나면 BOARD_SILENT 로 배포가 실패했다 (2026-12-06 ESP32 세션 22)
+        busy = BlockingIOError(11, "Resource temporarily unavailable")
+        with ExitStack() as stack:
+            for item in _serial(b'{"type":"info","proto":2}\n'):
+                stack.enter_context(item)
+            write = stack.enter_context(patch("app.service.uart_exchange.os.write", side_effect=[busy, busy, 1]))
+            body = run_uart_command(Path("/dev/null"), "m")
+        self.assertEqual(body["type"], "info")
+        self.assertEqual(write.call_count, 3)
+
+    def test_port_that_never_takes_the_command_is_a_uart_failure(self):
+        from app.service.uart_exchange import UartCommandError
+
+        busy = BlockingIOError(11, "Resource temporarily unavailable")
+        with ExitStack() as stack:
+            for item in _serial(b""):
+                stack.enter_context(item)
+            stack.enter_context(patch("app.service.uart_exchange.os.write", side_effect=busy))
+            stack.enter_context(patch("app.service.uart_exchange.time.sleep"))
+            with self.assertRaises(UartCommandError) as caught:
+                run_uart_command(Path("/dev/null"), "m")
+        self.assertIn("명령을 쓰지 못했습니다", str(caught.exception))
+
     def test_boot_time_error_is_not_taken_as_the_answer(self):
         lines = b'{"type":"error","code":"unsupported_op","message":"op 12"}\r\n{"type":"info","proto":2}\r\n'
         self.assertEqual(self._run("m", lines)["type"], "info")

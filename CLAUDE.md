@@ -59,7 +59,7 @@ app/
 docs/api.md                 L1↔L2↔L3 계약 문서 (이 파일이 기준)
 models/                     BTF1 모델 패키지 8종 + catalog.json (Bori_ESP32에서 가져옴, *.bin은 binary)
 mock/layer1/                가짜 L1 (Node). 아래 6장 참고
-tests/                      unittest 174개
+tests/                      unittest 176개
 ```
 
 ## 4. 자주 쓰는 명령
@@ -119,7 +119,7 @@ cd mock/layer1 && node server.js        # http://<맥 IP>:8080
 - 새 보드 기종은 `FinalBoard`를 상속해 `matches/deliver`를 구현하고 `register`한다. 기종 분기는 `app/board/` 안에서만 한다.
 - 외부 입출력(다운로드, USB, 서브프로세스)은 함수 인자로 주입 가능하게 만든다(`runner`, `sleep`, `clock`, `waiter` 등). 테스트가 실제 보드/네트워크 없이 돈다.
 - 실패는 삼키지 않는다: 로그를 남기고 `BoriException`(계약 안의 코드 + `message`)으로 올린다. 보드 어댑터 안에서는 `BoardFailure`를 던진다. 단, **`on_command` 경로의 예외는 절대 소켓 루프를 죽이면 안 된다**(죽으면 연결이 끊겨 3초 뒤 재접속).
-- 테스트는 `unittest`. 새 동작에는 테스트를 같이 추가한다 (현재 174개 통과). 실제 카탈로그 패키지를 파싱하는 테스트가 있으니 `models/`를 건드리면 같이 돌려 볼 것.
+- 테스트는 `unittest`. 새 동작에는 테스트를 같이 추가한다 (현재 176개 통과). 실제 카탈로그 패키지를 파싱하는 테스트가 있으니 `models/`를 건드리면 같이 돌려 볼 것.
 - 프론트(`mock/layer1/public`)는 빌드 도구 없이 순수 JS. DOM은 `el(tag, attrs, children)` 헬퍼로 만들고 `renderAll()`로 다시 그린다. 새 UI 상태는 `state`에 두고 `render*`에서 읽는다.
 
 ## 8. 지금까지 한 일 (이번 작업 라인)

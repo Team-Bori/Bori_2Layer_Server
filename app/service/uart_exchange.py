@@ -66,6 +66,24 @@ def uart_command_from_exec(exec_info: dict) -> str | None:
     return command
 
 
+# 포트를 막 열었을 때 USB 시리얼 칩이 아직 받을 준비가 안 됐으면 비블로킹 쓰기가 EAGAIN 을 낸다.
+# 잠깐 기다리면 들어간다. (2026-12-06 ESP32 CH9102 에서 배포가 BOARD_SILENT 로 실패)
+_WRITE_RETRY_SECONDS = 1.0
+_WRITE_RETRY_STEP = 0.05
+
+
+def _write_command(fd: int, letter: str, device: Path) -> None:
+    deadline = time.monotonic() + _WRITE_RETRY_SECONDS
+    while True:
+        try:
+            os.write(fd, letter.encode("ascii"))
+            return
+        except BlockingIOError as error:
+            if time.monotonic() >= deadline:
+                raise UartCommandError(f"{device.name} 에 명령을 쓰지 못했습니다 (포트가 계속 바쁩니다). {error}") from error
+            time.sleep(_WRITE_RETRY_STEP)
+
+
 def run_uart_command(device: Path, command: str) -> dict:
     letter = command.strip().lower()
     encode_command(letter)
@@ -79,7 +97,7 @@ def run_uart_command(device: Path, command: str) -> dict:
         except termios.error as error:
             # termios.error 는 OSError 가 아니라서 따로 잡지 않으면 UART 실패로 분류되지 않는다.
             raise UartCommandError(f"{device.name} 을 시리얼 포트로 설정하지 못했습니다. {error}") from error
-        os.write(fd, letter.encode("ascii"))
+        _write_command(fd, letter, device)
         deadline = time.monotonic() + timeout
         buffer = b""
         while time.monotonic() < deadline:
