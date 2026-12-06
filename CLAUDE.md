@@ -43,7 +43,9 @@ app/
       ws_connection.py        소켓 보조
   board/                    단말 어댑터 (FinalBoard 상속 + register)
     final_board.py            BoardJob, FinalBoard 추상 클래스, board_for(usb_slot)
-    esp32.py                  Esp32Board: exec 해석(UART 명령 / 모델 올리기), report 대기열
+    uart_runtime.py           UartRuntimeBoard: 한 글자 명령 보드 공통(측정·정확도·패키지 꺼내기·오류 변환)
+    esp32.py                  Esp32Board: 쓰기만 esptool 로 (그 외는 UartRuntimeBoard)
+    stm32.py                  Stm32Board: 쓰기만 openocd + ST-LINK 로. 기종은 보드가 m 으로 알려 준 board_id
     raspberry_pi3.py, unspecified.py
   core/                     config(.env), pi_serial, PortRegistry(최대 5포트), usb_scan
   schema/messages.py        InitConnect / Command / BoriException / Report (camelCase alias)
@@ -52,11 +54,12 @@ app/
     artifact.py               HTTP 다운로드(타임아웃 30초) + 해시/크기 검증
     uart_exchange.py          UART 한 글자 명령 한 번 실행하고 JSON 한 줄 응답 받기
     model_flash.py            BTF1 패키지 검증 + esptool 쓰기 + 부팅 후 체크섬 확인
+    stm32_flash.py            STM32 보드별 모델 칸 배치표 + MLP1 검증 + openocd 쓰기
     report.py, usb_link.py
 docs/api.md                 L1↔L2↔L3 계약 문서 (이 파일이 기준)
 models/                     BTF1 모델 패키지 8종 + catalog.json (Bori_ESP32에서 가져옴, *.bin은 binary)
 mock/layer1/                가짜 L1 (Node). 아래 6장 참고
-tests/                      unittest 140개
+tests/                      unittest 174개
 ```
 
 ## 4. 자주 쓰는 명령
@@ -116,7 +119,7 @@ cd mock/layer1 && node server.js        # http://<맥 IP>:8080
 - 새 보드 기종은 `FinalBoard`를 상속해 `matches/deliver`를 구현하고 `register`한다. 기종 분기는 `app/board/` 안에서만 한다.
 - 외부 입출력(다운로드, USB, 서브프로세스)은 함수 인자로 주입 가능하게 만든다(`runner`, `sleep`, `clock`, `waiter` 등). 테스트가 실제 보드/네트워크 없이 돈다.
 - 실패는 삼키지 않는다: 로그를 남기고 `BoriException`(계약 안의 코드 + `message`)으로 올린다. 보드 어댑터 안에서는 `BoardFailure`를 던진다. 단, **`on_command` 경로의 예외는 절대 소켓 루프를 죽이면 안 된다**(죽으면 연결이 끊겨 3초 뒤 재접속).
-- 테스트는 `unittest`. 새 동작에는 테스트를 같이 추가한다 (현재 140개 통과). 실제 카탈로그 패키지를 파싱하는 테스트가 있으니 `models/`를 건드리면 같이 돌려 볼 것.
+- 테스트는 `unittest`. 새 동작에는 테스트를 같이 추가한다 (현재 174개 통과). 실제 카탈로그 패키지를 파싱하는 테스트가 있으니 `models/`를 건드리면 같이 돌려 볼 것.
 - 프론트(`mock/layer1/public`)는 빌드 도구 없이 순수 JS. DOM은 `el(tag, attrs, children)` 헬퍼로 만들고 `renderAll()`로 다시 그린다. 새 UI 상태는 `state`에 두고 `render*`에서 읽는다.
 
 ## 8. 지금까지 한 일 (이번 작업 라인)
@@ -152,6 +155,16 @@ cd mock/layer1 && node server.js        # http://<맥 IP>:8080
     - 파이에 배포해 실제 스프링(`ws://10.24.182.159:8081/ws/l2`)과 `hello_ack`까지 확인. **`deploy` 이후는 실제 스프링으로 아직 못 돌려 봤다**(보드 `5CD2000899`가 스프링에 미등록, `bori.yaml`이 있는 모델 저장소 필요). 단위 테스트는 가짜 스프링으로 전 구간을 본다(전체 140개).
     - `docs/api.md`, `docs/l1-l2-ws-contract.md`, `mock/layer1`은 예전 규격 그대로다. 실제 기준은 L1 저장소의 규격 문서다.
 
+12. **STM32 보드 지원 (2026-12-01~02).** STM32 파트가 준 `Bori_STM32_RPi` 묶음(`Bori_STM32/rpi/` 스크립트, `boards.conf`)의 절차를 옮겼다. 그 묶음은 저장소에 넣지 않았다(사용자 `~/Downloads/Bori_STM32_RPi`).
+    - STM32 펌웨어는 ESP32 와 같은 시리얼 규약이다. 공통 부분을 `UartRuntimeBoard` 로 올리고 `Esp32Board`/`Stm32Board` 는 `_exchange`(명령 주고받기)와 `_write_model`(모델 쓰기)만 다르다. 새 MCU 계열은 이 둘만 구현하면 된다.
+    - ST-LINK 가 달린 보드는 by-id 이름이 전부 같아서 이름으로는 기종을 모른다. `m` 응답의 `board.board_id` 로 `stm32_flash.LAYOUTS`(모델 칸 주소·크기·TFLM 여부)를 찾는다.
+    - 쓰기: `openocd -f interface/stlink-dap.cfg -c "adapter serial <by-id 의 시리얼>" -f target/<계열>.cfg -c "program {파일} <모델 칸 주소> verify reset exit"`. **ST-LINK 시리얼이 없으면 쓰지 않는다**(여러 보드가 꽂혀 있으면 다른 보드에 쓴다). 파이에 `openocd` 0.12 가 있다.
+    - 쓰기 전 거절: TFLM 보드에 MLP1 / F103 에 BTF1 → `UNSUPPORTED_FORMAT`, 그 보드의 모델 칸보다 큼 → `MODEL_OVERSIZE`, 배치표에 없는 `board_id` 나 브리지 보드(F407VE, F411E-DISCO, F4-Discovery, dragon F103VC: by-id 의 ST-LINK 가 그 보드 것이 아님) → `BOARD_NOT_SUPPORTED`.
+    - 실기에서 찾은 것: 쉬다가 포트를 처음 열면 ST-LINK 에 쌓인 로그 때문에 첫 답이 깨지거나 `EAGAIN` 이 난다 → `Stm32Board._exchange` 가 한 번 다시 보낸다(`p` 는 토글이라 재시도하지 않는다). 펌웨어에 없는 명령은 보드가 `unknown_command` + `got '<글자>'` 로 답하는데, 우리가 보낸 글자면 시간 초과를 기다리지 않고 바로 실패로 올린다(`a` 가 없는 `mlp` 펌웨어의 정확도는 `None`).
+    - 실기 검증(파이 + STM32F469I-DISCO `tflm_runtime` v2, NUCLEO-F103RB `mlp` v1, ESP32 동시 연결): F469 에 `sine_regression` 6.5초, `cnn_mnist_int8` 9.7초, `anomaly_ae_int8`(1.3MB) 40초, 같은 모델 재전송은 쓰지 않음. 실제 스프링 규격 흐름(가짜 스프링)도 F469 에서 설치 → 실행 → 정확도 → 지표 → 중지까지 확인. F103RB 는 측정과 BTF1 거절만 확인(MLP1 모델이 하나뿐이라 실제 쓰기는 못 봤다).
+    - 안 옮긴 것: 반납 초기화(`reset_board.sh`), 전체 테스트 파일 실행(`run-test`), 펌웨어 굽기. 보드 크기에 맞는 축소 패키지(`package_256k.bin` 등)를 고르는 것은 L1 몫이다.
+    - `mock/layer1` 화면도 STM32 를 고를 수 있게 했다(`SUPPORTED_KINDS`).
+
 ## 9. 결정한 것과 이유
 
 | 결정 | 이유 |
@@ -169,6 +182,8 @@ cd mock/layer1 && node server.js        # http://<맥 IP>:8080
 | 화면은 체크섬 우선으로 모델 식별 | 사용자 모델이 기본 모델과 같은 `model_id`일 수 있음 |
 | 그래프는 현재 모델 기준만 | 모델이 바뀌면 지연 시간 단위/범위가 달라져 섞으면 의미가 없다 |
 | 쓰다 실패하면 화면이 "알 수 없음" | 플래시 도중 실패하면 보드의 현재 모델을 확신할 수 없다. 쓰기 전에 거절된 경우(검증 실패 등)는 이전 모델이 그대로라고 본다 |
+| STM32 기종을 USB 이름이 아니라 보드의 `board_id` 로 정함 | ST-LINK 이름은 모든 보드가 같다. 배치표를 L2 가 갖고 있어야 잘못된 주소에 쓰지 않는다 |
+| ST-LINK 시리얼 없이는 쓰지 않고, 브리지 보드는 거절 | openocd 는 시리얼이 없으면 아무 ST-LINK 나 잡는다. 브리지 보드는 by-id 의 ST-LINK 가 브리지 Nucleo 것이라 그대로 구우면 다른 칩에 쓴다 |
 | 테스트는 pytest 대신 unittest | 기존 프로젝트가 그렇게 짜여 있고 의존성을 늘리지 않으려고 |
 
 ## 10. 남은 할 일 (우선순위 순)
