@@ -46,6 +46,13 @@ class UartBoardError(UartCommandError):
 _COMMAND_ERRORS = {"model_not_loaded", "no_eval_samples", "invoke_failed"}
 
 
+def _refuses_our_letter(body: dict, letter: str) -> bool:
+    """펌웨어가 우리가 보낸 글자를 모르는 명령이라고 답했는가. 잡음 글자에 대한 답은 해당하지 않는다."""
+    if body.get("type") != "error" or body.get("code") != "unknown_command":
+        return False
+    return f"got '{letter}'" in (body.get("message") or "")
+
+
 def uart_command_from_exec(exec_info: dict) -> str | None:
     kind = exec_info.get("kind")
     if kind not in ("esp32Uart", "esp32Demo"):
@@ -97,6 +104,8 @@ def run_uart_command(device: Path, command: str) -> dict:
                 # 기다려도 다른 답은 오지 않는다. 시간 초과까지 끌지 않고 보드가 준 이유를 바로 올린다.
                 if body.get("type") == "error" and body.get("code") in _COMMAND_ERRORS:
                     raise UartBoardError(body["code"], body.get("message") or "")
+                if _refuses_our_letter(body, letter):
+                    raise UartBoardError("unknown_command", body.get("message") or "")
         raise UartCommandError(f"{letter}: {expected} 응답이 {timeout}s 안에 오지 않았습니다.")
     finally:
         os.close(fd)

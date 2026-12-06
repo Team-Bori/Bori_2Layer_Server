@@ -94,6 +94,12 @@ class RunUartCommandTests(unittest.TestCase):
         )
         self.assertEqual(self._run("m", lines)["type"], "info")
 
+    def test_refusal_of_our_own_letter_is_raised_at_once(self):
+        line = b'{"type":"error","code":"unknown_command","message":"got \'a\' (0x61); use i, b, m or p"}\r\n'
+        with self.assertRaises(UartBoardError) as caught:
+            self._run("a", line)
+        self.assertEqual(caught.exception.code, "unknown_command")
+
     def test_boot_time_error_is_not_taken_as_the_answer(self):
         lines = b'{"type":"error","code":"unsupported_op","message":"op 12"}\r\n{"type":"info","proto":2}\r\n'
         self.assertEqual(self._run("m", lines)["type"], "info")
