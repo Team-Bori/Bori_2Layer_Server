@@ -59,7 +59,7 @@ app/
 docs/api.md                 L1↔L2↔L3 계약 문서 (이 파일이 기준)
 models/                     BTF1 모델 패키지 8종 + catalog.json (Bori_ESP32에서 가져옴, *.bin은 binary)
 mock/layer1/                가짜 L1 (Node). 아래 6장 참고
-tests/                      unittest 176개
+tests/                      unittest 183개
 ```
 
 ## 4. 자주 쓰는 명령
@@ -119,7 +119,7 @@ cd mock/layer1 && node server.js        # http://<맥 IP>:8080
 - 새 보드 기종은 `FinalBoard`를 상속해 `matches/deliver`를 구현하고 `register`한다. 기종 분기는 `app/board/` 안에서만 한다.
 - 외부 입출력(다운로드, USB, 서브프로세스)은 함수 인자로 주입 가능하게 만든다(`runner`, `sleep`, `clock`, `waiter` 등). 테스트가 실제 보드/네트워크 없이 돈다.
 - 실패는 삼키지 않는다: 로그를 남기고 `BoriException`(계약 안의 코드 + `message`)으로 올린다. 보드 어댑터 안에서는 `BoardFailure`를 던진다. 단, **`on_command` 경로의 예외는 절대 소켓 루프를 죽이면 안 된다**(죽으면 연결이 끊겨 3초 뒤 재접속).
-- 테스트는 `unittest`. 새 동작에는 테스트를 같이 추가한다 (현재 176개 통과). 실제 카탈로그 패키지를 파싱하는 테스트가 있으니 `models/`를 건드리면 같이 돌려 볼 것.
+- 테스트는 `unittest`. 새 동작에는 테스트를 같이 추가한다 (현재 183개 통과). 실제 카탈로그 패키지를 파싱하는 테스트가 있으니 `models/`를 건드리면 같이 돌려 볼 것.
 - 프론트(`mock/layer1/public`)는 빌드 도구 없이 순수 JS. DOM은 `el(tag, attrs, children)` 헬퍼로 만들고 `renderAll()`로 다시 그린다. 새 UI 상태는 `state`에 두고 `render*`에서 읽는다.
 
 ## 8. 지금까지 한 일 (이번 작업 라인)
@@ -165,6 +165,12 @@ cd mock/layer1 && node server.js        # http://<맥 IP>:8080
     - 안 옮긴 것: 반납 초기화(`reset_board.sh`), 전체 테스트 파일 실행(`run-test`), 펌웨어 굽기. 보드 크기에 맞는 축소 패키지(`package_256k.bin` 등)를 고르는 것은 L1 몫이다.
     - `mock/layer1` 화면도 STM32 를 고를 수 있게 했다(`SUPPORTED_KINDS`).
 
+13. **실제 L1 코드로 끝에서 끝까지 (2026-12-06).** 팀 스프링 서버가 네트워크에 없어서 L1(`Team-Bori/Bori_1Layer_Server`)을 맥에 띄워 돌렸다. L1 쪽 수정은 L1 저장소의 **`demo` 브랜치**에 올렸다(`develop` 에서 갈라짐, PR 은 아직 안 엶). 정리: `docs/l1-pr-plan.md` "진행 상황".
+    - L1 `demo`: 보드 사양 `info` 저장(Flyway V7), 끝난 세션의 늦은 `deploy_progress` 무시, 학생 모델 크기는 **링크한 폴더**를 받아 L1 이 재고 형식은 `bori.yaml` 의 `format` 을 읽음(학생 입력 없음), GitHub 링크 거절 문구, 학생 시연 화면 `/demo`(L1 이 정적 파일로 제공, `docs/demo.md`).
+    - L2: 보드에 명령 글자를 쓸 때 `EAGAIN` 이면 1초까지 다시 씀(ESP32 배포가 `BOARD_SILENT` 로 실패하던 원인), 꽂힌 보드에 `m` 으로 사양을 물어 `hello`/`board_attached` 에 `info` 로 실음(세션이 쓰는 보드는 묻지 않음), 앞 세션의 모델 쓰기를 기다리는 동안 `transfer started` + "보드가 이전 작업을 마무리하는 중입니다.", STM32 동시 쓰기를 위해 openocd 디버그 포트를 끔, L2 QA 의 L2·L3·L4(다운로드 상한, 6번째 포트 경고, 줄바꿈 없는 덩어리).
+    - 실기 확인(로컬 L1 + 파이 + 보드): STM32F469·F103 배포와 거절, ESP32 GitHub 링크 배포(46 fps, 99.5%), 링크 실패 4종, 폴더 크기 한도, 대기열(학생 4명: N/2, 가득 참, 차례 알림, 끼어들기 거절, 취소), 설치 중 취소와 기다림 안내, 파이 재시작 복구, `/qa` 계약 10개.
+    - 로컬 L1 띄우는 법: `docs/demo.md`. Homebrew Postgres(5433, `bori`), `ADMIN_EMAIL`/`ADMIN_PASSWORD`, `SERVER_PORT=8081 ./gradlew bootRun`. 파이 등록 `POST /api/admin/pis` 로 받은 토큰을 파이 `.env` 의 `SPRING_WS_TOKEN` 에. **L1 테스트는 반드시 `DB_NAME=bori_test`** 로 돌린다(같은 DB 면 테스트가 모든 보드를 오프라인으로 만든다).
+
 ## 9. 결정한 것과 이유
 
 | 결정 | 이유 |
@@ -184,6 +190,8 @@ cd mock/layer1 && node server.js        # http://<맥 IP>:8080
 | 쓰다 실패하면 화면이 "알 수 없음" | 플래시 도중 실패하면 보드의 현재 모델을 확신할 수 없다. 쓰기 전에 거절된 경우(검증 실패 등)는 이전 모델이 그대로라고 본다 |
 | STM32 기종을 USB 이름이 아니라 보드의 `board_id` 로 정함 | ST-LINK 이름은 모든 보드가 같다. 배치표를 L2 가 갖고 있어야 잘못된 주소에 쓰지 않는다 |
 | ST-LINK 시리얼 없이는 쓰지 않고, 브리지 보드는 거절 | openocd 는 시리얼이 없으면 아무 ST-LINK 나 잡는다. 브리지 보드는 by-id 의 ST-LINK 가 브리지 Nucleo 것이라 그대로 구우면 다른 칩에 쓴다 |
+| 보드 사양은 L2 가 꽂힐 때 한 번 묻고 기억, 세션 중에는 묻지 않음 | 시리얼 포트는 한 번에 하나만 열 수 있다. 세션의 `i` 와 겹치면 지표가 실패한다 |
+| 학생 모델 크기는 저장소 전체가 아니라 링크한 폴더로 판별 | GitHub 은 폴더만 내려받을 수 없어 저장소 전체를 받는다. 데이터셋 등이 같이 있으면 모델이 작아도 거절됐다 |
 | 테스트는 pytest 대신 unittest | 기존 프로젝트가 그렇게 짜여 있고 의존성을 늘리지 않으려고 |
 
 ## 10. 남은 할 일 (우선순위 순)
@@ -191,7 +199,8 @@ cd mock/layer1 && node server.js        # http://<맥 IP>:8080
 1. (완료, 8장 10번) 파이 재배포와 실기 검증.
 2. 실기에서 남은 확인: 지원하지 않는 op를 쓰는 사용자 모델(`MODEL_LOAD_FAILED`), 쓰기 도중 USB 분리, 모델이 없는 보드에 `i`/`a`. 서비스 계정 권한(`dialout`)·esptool 실행·부팅 대기 시간(3초 + 최대 20초)·쓰기 중 소켓 유지는 문제없음을 확인했다.
 3. **L1(스프링) 팀과 합의**: `exec` 형식(`esp32Uart`/`esp32Model`), `requestId`와 늘어난 `BoriException` 코드(L2는 구현 완료, `docs/l1-l2-ws-contract.md` 11장), 지표 계산(`errorRate`)의 의미, 사용자 모델 업로드/GitHub 링크 처리와 아티팩트 호스팅을 어디서 하는지.
-4. 커밋: 이번 작업 전체가 **아직 커밋되지 않았다**(변경/신규 약 27개 파일). 의미 단위로 나눠 커밋할 것(보드 어댑터·UART, 모델 올리기, 다운로드 안정화, mock L1/화면, 모델 카탈로그).
+4. 시연용 L1 을 어디서 돌릴지 정하기. 지금은 맥의 임시 폴더라 재부팅하면 L1·DB 가 사라진다. 파이 `.env` 는 그 맥(`ws://10.182.198.192:8081/ws/l2`)을 가리킨다.
+4-1. L1 `demo` → `develop` PR, 대여 예약·승인 흐름(L1 도메인 변경, L1 담당 합의), DDAS 로그인, Pi 5 SSH 셸(동료의 L3 계정·동의 필요, 이더넷 직결 추천 — 대화 기록 참고).
 5. 정확도 평가 `a`의 화면 타임아웃은 70초. 카탈로그 모델은 최대 약 33초지만, 샘플이 많은 사용자 모델은 초과할 수 있다. 필요하면 패키지의 `eval_samples`(info의 `model.eval_samples`)로 동적 계산.
 6. 보드 모델 칸이 1개라 동시에 여러 학생이 같은 보드에 올리는 상황은 L1의 예약/세션 책임이다. L2에 보드별 직렬 처리(락)를 넣을지 검토.
 7. 보드가 5초마다 스스로 내는 `metrics`(펌웨어 `PROTOCOL_v2.md`)는 아직 스프링으로 올리지 않는다. `decode_line`이 `metrics`를 버리고, `ReportReader`는 파일 크기로 새 줄을 찾아서 실제 시리얼 장치(크기 0)에서는 아무것도 읽지 못한다. 실시간 모니터링이 필요하면 포트를 계속 열어 두는 리더를 따로 만들어야 하고, 그때는 esptool·UART 명령과 포트를 나눠 쓰는 순서를 정해야 한다.
@@ -205,7 +214,7 @@ cd mock/layer1 && node server.js        # http://<맥 IP>:8080
 - 하드웨어 위험: 플래시 쓰기는 보드를 되돌리기 어렵게 만들 수 있다. 쓰기 전 검증(`parse_package`, 펌웨어 확인)을 우회하는 변경을 하지 말 것. 파티션 표가 옛 버전(0x1E0000/128KB)인 보드는 모델만 새 위치(0x200000)에 써도 동작하지 않는다 — 펌웨어부터 다시 써야 한다.
 - 시리얼 포트는 한 번에 하나의 프로세스만 연다. UART 명령과 esptool을 동시에 실행하면 안 된다.
 - 파이가 닿을 수 없는 `artifactUrl`(loopback 등)은 조용히 실패하기 쉽다. 새 경로를 만들면 파이 관점에서 URL이 닿는지 확인.
-- 개발 맥 IP와 파이 IP는 네트워크마다 바뀐다(2026-11-28 핫스팟에서는 맥 `10.24.182.192`, 파이 `10.24.182.64`; 파이는 `mysystem.local`로도 찾을 수 있다). 파이: 사용자 `gyuhan`, 경로 `/home/gyuhan/Bori`, systemd `bori`. 네트워크가 바뀌면 파이의 `.env`(`SPRING_WS_URL`)를 새 맥 IP로 고치고 서비스를 재시작해야 한다. 파이에 `~/Bori-backup-before-1128.tgz`(이전 코드)와 `~/Bori/.env.before-1128`이 있다. 코드에 하드코딩하지 말 것(배포 스크립트 임시 파일에만 있다).
+- 개발 맥 IP와 파이 IP는 네트워크마다 바뀐다(2026-11-28 핫스팟에서는 맥 `10.24.182.192`, 파이 `10.24.182.64`; 2026-12-06 에는 맥 `10.182.198.192`, 파이 `10.182.198.64`; 파이는 `mysystem.local`로도 찾을 수 있다). 파이: 사용자 `gyuhan`, 경로 `/home/gyuhan/Bori`, systemd `bori`. 네트워크가 바뀌면 파이의 `.env`(`SPRING_WS_URL`)를 새 맥 IP로 고치고 서비스를 재시작해야 한다. 파이에 `~/Bori-backup-before-1128.tgz`(이전 코드)와 `~/Bori/.env.before-1128`이 있다. 코드에 하드코딩하지 말 것(배포 스크립트 임시 파일에만 있다).
 - `.env`, `mock/layer1/uploads/`, `node_modules/`, `.venv/`는 커밋 금지(이미 `.gitignore`). `*.bin`은 `.gitattributes`에서 binary이며 **Git LFS를 쓰지 말 것**(사용자 모델 가이드가 LFS 포인터를 거절한다).
 - `anomaly_ae_int8` 모델은 비상업(CC BY-NC-SA) 데이터로 학습됐다. 화면에 경고가 있으니 유지.
 - Node 22 미만에서는 `zlib.crc32`가 없어 `mock/layer1`이 동작하지 않는다.

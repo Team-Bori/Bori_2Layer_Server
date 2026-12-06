@@ -126,7 +126,9 @@ Authorization: Bearer <파이 토큰>
   "agentVersion": "0.2.0",
   "piSerial": "10000000a1b2c3d4",
   "boards": [
-    { "serialCode": "5CD2000899", "usbSlot": "usb-1a86_USB_Single_Serial_5CD2000899-if00" }
+    { "serialCode": "5CD2000899", "usbSlot": "usb-1a86_USB_Single_Serial_5CD2000899-if00",
+      "info": { "boardId": "esp32", "chip": "ESP32", "firmwareId": "tflm_runtime",
+                "modelFormat": "BTF1", "modelRegionBytes": 2097152 } }
   ],
   "runningSessions": [
     { "sessionId": 1042, "serialCode": "5CD2000899" }
@@ -140,10 +142,21 @@ Authorization: Bearer <파이 토큰>
 | `boards` | 지금 꽂혀 있는 보드 전체. 파이 하나에 최대 5개 |
 | `boards[].serialCode` | USB 장치 이름의 마지막 토막 |
 | `boards[].usbSlot` | USB 장치 이름 전체 (255자 이하) |
+| `boards[].info` | 선택. L2 가 보드에 `m` 으로 물어 알아낸 사양. 아직 못 물었거나 보드가 답하지 않으면 없다 (아래 표) |
 | `runningSessions` | 실행 중이거나 배포 중인 세션. `stop` 을 받고 정리 중인 세션은 뺀다 |
 
+`info` 항목 (모두 선택):
+
+| 항목 | 뜻 | 실기 값 |
+|---|---|---|
+| `boardId` | 펌웨어가 알려 준 보드 이름. ESP32 는 보내 주지 않아 L2 가 `esp32` 로 채운다 | `esp32`, `stm32f469i_disco`, `nucleo_f103rb` |
+| `chip` | 칩 | `ESP32`, `STM32F469NI`, `STM32F103RB` |
+| `firmwareId` | 보드 펌웨어 | `tflm_runtime`, `mlp` |
+| `modelFormat` | 그 펌웨어가 읽는 패키지 | `BTF1`, `MLP1` |
+| `modelRegionBytes` | 모델 칸 크기. 보드가 안 알려 주면 L2 가 아는 값 | `2097152`, `1572864`, `16384` |
+
 L1 이 하는 일:
-1. `boards` 에 있고 DB 에 등록된 보드를 온라인으로 바꾼다.
+1. `boards` 에 있고 DB 에 등록된 보드를 온라인으로 바꾼다. `info` 가 있으면 저장한다 (관리자 보드 목록의 `reported`).
 2. 이 파이에 등록돼 있는데 `boards` 에 없는 보드를 오프라인으로 바꾼다.
 3. DB 에 없는 시리얼은 `hello_ack.unknownBoards` 로 돌려준다. **보드 등록은 관리자 화면에서만 한다.**
 4. `runningSessions` 대조: DB 에서 이미 끝난 세션이면 `stop` 을 보내고, DB 에선 진행 중인데 L2 가 안 보냈으면 그 세션을 `failed` 로 끝낸다.
@@ -170,6 +183,7 @@ L2 는 이걸 받기 전에는 `hello` 말고 아무것도 보내지 않는다. 
 ```
 
 - L2 는 1초마다 USB 를 살핀다.
+- 보드가 꽂히면 L2 는 그 보드에 사양(`m`)을 한 번 묻고, 알게 되면 `board_attached` 를 `info` 와 함께 **한 번 더** 보낸다 (`hello` 직후에도 같다). 세션이 그 보드를 쓰는 동안에는 묻지 않는다. 답이 없으면 30초 뒤 다시 묻는다. 보드가 뽑히면 사양을 잊는다.
 - `reason` 은 지금 `unplugged` 만 보낸다. (`no_response` 는 규격에 있지만 L2 가 감지하지 않는다.)
 - 실행 중인 보드가 뽑히면 `board_detached` 다음에 `session_ended`(`failed`)도 간다.
 
@@ -261,13 +275,14 @@ transfer done → install started → install done → run started → run done
 
 | step | L2 가 하는 일 | 걸리는 시간 |
 |---|---|---|
-| `transfer` | 파일 수신·검증 (`done` 만 보낸다) | 파일 크기에 따름 |
+| `transfer` | 파일 수신·검증. 보통 `done` 만 보낸다 | 파일 크기에 따름 |
 | `install` | zip 에서 모델 패키지를 꺼내 검증 → 보드 펌웨어 확인 → 모델 칸에 쓰기 → 재부팅 후 체크섬 확인 | 5~21초 (3KB~1.3MB), 한도 약 4분 |
 | `run` | 추론 한 번으로 모델이 도는지 확인 | 1초 이내 |
 
 - `state`: `started` · `done` · `failed`.
 - 보드에 이미 같은 모델이 있으면 쓰지 않아 `install` 이 바로 끝난다.
 - 쓰는 도중에는 `stop` 이 와도 쓰기를 마친 뒤에 끝낸다.
+- 그래서 설치 중에 끝낸 세션 바로 뒤의 세션은 앞의 쓰기가 끝날 때까지 기다린다. 이때 L2 는 `transfer` `started` 에 `message: "보드가 이전 작업을 마무리하는 중입니다."` 를 담아 보낸다 (실기에서 최대 약 40초). L1 은 그 단계가 `done` 이 되면 안내를 지운다.
 - `run done` 을 받으면 L1 은 세션을 "실행 중"으로 본다.
 
 실패하면 두 메시지가 이어서 간다.
@@ -489,8 +504,12 @@ L2 가 `bori.yaml` 을 읽는 규칙:
 | 토큰 접속, `hello` → `hello_ack`, `ping`, 재접속 | 확인 | 통과 |
 | `deploy` ~ `session_ended` | 확인 (로컬에 띄운 L1 `develop`, STM32F469·NUCLEO-F103RB, 세션 1~15) | 통과 |
 | 설치 중 종료, 파이 재시작, 동시 접속, 맞지 않는 모델 | 확인 (`/qa` 2026-12-06) | 통과 |
+| 학생 GitHub 링크 업로드 (성공, `bori.yaml` 없음, 없는 저장소·브랜치, 폴더 크기 초과) | 확인 (ESP32, STM32F469) | — |
+| 대기열 (N/2, 가득 참, 차례 알림, 끼어들기 거절, 대기 취소) | 확인 (L1 + STM32F469, 학생 계정 4개) | — |
+| 보드 사양 `info`, 이전 쓰기 기다림 안내 | 확인 (ESP32·F469·F103 사양이 L1 에 저장됨) | 통과 |
 
 - 실제 `Bori_ESP32` zip 에서 `path` 로 모델을 꺼내는 것은 맥에서 확인했다.
 - 4.8 의 소요 시간은 예전 규격으로 실제 보드에 모델을 쓸 때 잰 값이다.
-- L2 단위 테스트는 174개가 맥과 파이에서 통과한다.
-- ESP32 는 11월 30일 팀 스프링으로 세션 17~20 을 돌렸고, 공통 층으로 옮긴 뒤로는 가짜 L1 로만 확인했다.
+- L2 단위 테스트는 183개가 통과한다.
+- ESP32 는 12월 6일 로컬 L1 로 GitHub 링크 업로드 배포까지 확인했다 (46 fps, 정확도 99.5%).
+- 로컬 L1 은 `Team-Bori/Bori_1Layer_Server` 의 `demo` 브랜치다. `info`, 늦은 진행 메시지 무시, 폴더 크기 판별은 그 브랜치에만 있고 `develop` 에는 아직 없다.

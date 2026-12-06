@@ -36,6 +36,15 @@
 - L2 는 `hello_ack` 를 받기 전에는 `hello` 말고 아무것도 보내지 않는다.
 - WebSocket 라이브러리의 ping 프레임도 20초마다 나간다. 무시하면 된다.
 
+### 보드 사양 (`info`)
+
+보드가 꽂히면 L2 는 보드에 `m` 을 한 번 물어 사양을 알아내고, `board_attached` 를 `info` 와 함께 다시 보낸다. 다음 `hello` 의 `boards[]` 에도 들어간다. 세션이 그 보드를 쓰는 동안에는 묻지 않고, 답이 없으면 30초 뒤 다시 묻는다.
+
+```json
+{ "serialCode": "066FFF575285514867145826", "usbSlot": "usb-STMicroelectronics_STM32_STLink_066FFF575285514867145826-if02",
+  "info": { "boardId": "stm32f469i_disco", "chip": "STM32F469NI", "firmwareId": "tflm_runtime", "modelFormat": "BTF1", "modelRegionBytes": 1572864 } }
+```
+
 ## 3. `deploy` 를 받았을 때
 
 | 검사 | 실패 시 L2 의 답 (`replyTo` = deploy 의 `id`) |
@@ -73,6 +82,7 @@ transfer done → install started → install done → run started → run done
 
 - 보드에 이미 같은 모델이 올라가 있으면 쓰지 않는다. 이때 `install` 은 0.1초에 끝난다.
 - 모델을 쓰는 도중에는 `stop` 이 와도 멈추지 않는다. 쓰기가 끝난 뒤에 세션을 끝낸다.
+- 그 사이 같은 보드에 다음 `deploy` 가 오면 앞의 쓰기가 끝날 때까지 기다린다. 기다리는 동안 `transfer` `started` 에 `"보드가 이전 작업을 마무리하는 중입니다."` 를 담아 보낸다 (실기 최대 약 40초).
 
 ### `bori.yaml` 읽는 규칙
 

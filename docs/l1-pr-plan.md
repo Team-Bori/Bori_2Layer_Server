@@ -13,6 +13,22 @@
 
 순서: 1 → 2 → (3 합의) → 3 → 4.
 
+## 진행 상황 (2026-12-06)
+
+PR 을 올리기 전에 **`demo` 브랜치**(`Team-Bori/Bori_1Layer_Server`, `develop` 에서 갈라짐)에 모두 구현하고 실기로 확인했다. `develop` 으로의 PR 은 아직 열지 않았다.
+
+| 계획 | `demo` 에서 한 것 | L2 |
+|---|---|---|
+| PR 1 | 규격 문서에 STM32 보드 표, 실패 코드, `info`, 크기 규칙 반영 | — |
+| PR 2 | `DeployProgressHandler` 가 끝난 세션의 늦은 메시지를 버린다. 단계가 `done` 이 되면 진행 안내를 지운다 (`SessionRuntime`) | 이전 쓰기를 기다릴 때 `transfer started` + 안내 (`25473fc` 이후) |
+| PR 3 | `info` 를 `cloud_board.reported_*`(Flyway V7)에 저장, 관리자 목록 `reported`. 접수 검사는 아직 없음 | 보드가 꽂히면 `m` 으로 사양을 물어 `info` 를 보낸다 |
+| PR 4 | 보드 한도를 **저장소 전체가 아니라 링크한 폴더 크기**에 적용 (학생 모델만). 다운로드 상한은 `bori.github.fetch-limit-mb`(100) | — |
+| 추가 | 학생은 크기·형식을 입력하지 않는다 (폴더 크기는 L1 이 재고, 형식은 `bori.yaml` 의 `format`) | — |
+| 추가 | GitHub 링크 거절 문구에 받는 두 형식과 파일 링크 안내 | — |
+| 추가 | 시연 화면 `/demo` (학생 흐름 전체, `docs/demo.md`) | — |
+
+L1 테스트 22개 통과 (`DB_NAME=bori_test ./gradlew test`). 아래 각 PR 절은 처음 세운 계획이다. 실제 구현과 다른 곳: PR 4 는 "검증 모델만 고정 상한"에서 "학생 모델은 폴더 크기로 판별"로 바뀌었다.
+
 ---
 
 ## PR 1 — `docs: MCU 지원 범위에 STM32 반영`
