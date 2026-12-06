@@ -132,8 +132,16 @@ function boardLabelFromSlot(usbSlot) {
   if (name.includes("espressif") || name.includes("esp32") || (name.includes("1a86") && name.includes("single_serial"))) {
     return "ESP32";
   }
+  if (name.includes("stmicroelectronics") || name.includes("stlink")) return "STM32";
   if (name.includes("raspberry") || name.includes("rpi3")) return "Raspberry Pi 3";
   return "알 수 없는 단말";
+}
+
+// L2 에 어댑터가 있어서 명령을 보낼 수 있는 기종
+const SUPPORTED_KINDS = new Set(["ESP32", "STM32"]);
+
+function isSupportedKind(kind) {
+  return SUPPORTED_KINDS.has(kind);
 }
 
 function allBoards() {
@@ -157,7 +165,7 @@ function selectedBoard() {
 }
 
 function boardReady(board) {
-  return !!board && board.kind === "ESP32" && board.port.online;
+  return !!board && isSupportedKind(board.kind) && board.port.online;
 }
 
 function readyBoards() {
@@ -247,13 +255,13 @@ function renderBoards() {
 }
 
 function boardCard(board) {
-  const supported = board.kind === "ESP32";
+  const supported = isSupportedKind(board.kind);
   const online = board.port.online;
   const isSelected = board.key === state.selectedKey;
   const card = el("button", { class: `board ${online ? "" : "offline"}`, type: "button" });
   card.setAttribute("aria-pressed", isSelected ? "true" : "false");
   card.disabled = !supported || !!state.running;
-  const chip = el("div", { class: `chip ${supported ? "" : "dim"}` }, [supported ? "ESP32" : "?"]);
+  const chip = el("div", { class: `chip ${supported ? "" : "dim"}` }, [supported ? board.kind : "?"]);
   const info = el("div", { class: "board-info" });
   info.append(el("strong", {}, [board.kind]));
   info.append(el("span", { class: "board-serial" }, [board.port.serialCode || "시리얼 없음"]));
@@ -284,7 +292,7 @@ function renderPill() {
     text = "화면 연결 끊김";
   } else if (ready) {
     kind = "ok";
-    text = readyCount > 1 ? `ESP32 ${readyCount}개 연결됨` : "ESP32 연결됨";
+    text = readyCount > 1 ? `보드 ${readyCount}개 연결됨` : "보드 연결됨";
   } else if (state.connections.length) {
     kind = "warn";
     text = "파이 연결됨 · 보드 없음";
@@ -336,7 +344,7 @@ function renderActions() {
   if (!ready && !running) {
     let text = "이 보드는 지금 연결되어 있지 않습니다.";
     if (!board) text = state.selectedKey ? "선택한 보드가 보이지 않습니다. 위에서 다른 보드를 고르세요." : allBoards().length ? "먼저 위에서 실행할 보드를 선택하세요." : "보드가 연결되면 작업을 실행할 수 있습니다.";
-    else if (board.kind !== "ESP32") text = "이 보드는 아직 지원하지 않습니다.";
+    else if (!isSupportedKind(board.kind)) text = "이 보드는 아직 지원하지 않습니다.";
     showActionError(text, true);
   } else if (actionError.dataset.sticky === "1") {
     clearActionError();
