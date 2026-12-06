@@ -168,7 +168,7 @@ cd mock/layer1 && node server.js        # http://<맥 IP>:8080
 13. **실제 L1 코드로 끝에서 끝까지 (2026-12-06).** 팀 스프링 서버가 네트워크에 없어서 L1(`Team-Bori/Bori_1Layer_Server`)을 맥에 띄워 돌렸다. L1 쪽 수정은 L1 저장소의 **`demo` 브랜치**에 올렸다(`develop` 에서 갈라짐, PR 은 아직 안 엶). 정리: `docs/l1-pr-plan.md` "진행 상황".
     - L1 `demo`: 보드 사양 `info` 저장(Flyway V7), 끝난 세션의 늦은 `deploy_progress` 무시, 학생 모델 크기는 **링크한 폴더**를 받아 L1 이 재고 형식은 `bori.yaml` 의 `format` 을 읽음(학생 입력 없음), GitHub 링크 거절 문구, 학생 시연 화면 `/demo`(L1 이 정적 파일로 제공, `docs/demo.md`).
     - L2: 보드에 명령 글자를 쓸 때 `EAGAIN` 이면 1초까지 다시 씀(ESP32 배포가 `BOARD_SILENT` 로 실패하던 원인), 꽂힌 보드에 `m` 으로 사양을 물어 `hello`/`board_attached` 에 `info` 로 실음(세션이 쓰는 보드는 묻지 않음), 앞 세션의 모델 쓰기를 기다리는 동안 `transfer started` + "보드가 이전 작업을 마무리하는 중입니다.", STM32 동시 쓰기를 위해 openocd 디버그 포트를 끔, L2 QA 의 L2·L3·L4(다운로드 상한, 6번째 포트 경고, 줄바꿈 없는 덩어리).
-    - 실기 확인(로컬 L1 + 파이 + 보드): STM32F469·F103 배포와 거절, ESP32 GitHub 링크 배포(46 fps, 99.5%), 링크 실패 4종, 폴더 크기 한도, 대기열(학생 4명: N/2, 가득 참, 차례 알림, 끼어들기 거절, 취소), 설치 중 취소와 기다림 안내, 파이 재시작 복구, `/qa` 계약 10개.
+    - 실기 확인(로컬 L1 + 파이 + 보드): STM32F469·F103 배포와 거절, ESP32 GitHub 링크 배포(46 fps, 99.5%), 링크 실패 4종, 폴더 크기 한도, 대기열(학생 4명: N/2, 가득 참, 차례 알림, 끼어들기 거절, 취소), 15분 유휴 자동 종료, 설치 중 취소와 기다림 안내, 파이 재시작 복구, `/qa` 계약 10개.
     - 로컬 L1 띄우는 법: `docs/demo.md`. Homebrew Postgres(5433, `bori`), `ADMIN_EMAIL`/`ADMIN_PASSWORD`, `SERVER_PORT=8081 ./gradlew bootRun`. 파이 등록 `POST /api/admin/pis` 로 받은 토큰을 파이 `.env` 의 `SPRING_WS_TOKEN` 에. **L1 테스트는 반드시 `DB_NAME=bori_test`** 로 돌린다(같은 DB 면 테스트가 모든 보드를 오프라인으로 만든다).
 
 ## 9. 결정한 것과 이유
