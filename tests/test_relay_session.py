@@ -3,6 +3,7 @@ import hashlib
 import io
 import json
 import tempfile
+import threading
 import unittest
 import uuid
 import zipfile
@@ -131,6 +132,10 @@ class _FakeBoard(FinalBoard):
     def __init__(self, install_error: BoardFailure | None = None) -> None:
         self.installed: bytes | None = None
         self.install_error = install_error
+        self.info: dict | None = None
+        self.described = 0
+        self.gate: threading.Event | None = None
+        self.installing = threading.Event()
 
     @classmethod
     def matches(cls, usb_slot: str) -> bool:
@@ -139,7 +144,15 @@ class _FakeBoard(FinalBoard):
     def deliver(self, job):
         return None
 
+    def describe(self, device: Path) -> dict | None:
+        self.described += 1
+        return self.info
+
     def install(self, device: Path, archive: Path, workdir: Path, folder: str = "") -> None:
+        self.installing.set()
+        if self.gate is not None:
+            # 모델 쓰기가 오래 걸리는 것처럼 시험이 풀어 줄 때까지 붙잡는다
+            self.gate.wait(5)
         if self.install_error:
             raise self.install_error
         self.installed = archive.read_bytes()
@@ -209,6 +222,7 @@ class RelayAgentTests(unittest.IsolatedAsyncioTestCase):
             spring_ws_token="secret",
             usb_by_id_dir=str(self.by_id),
             usb_poll_seconds=0.02,
+            board_describe_retry_seconds=0.05,
         )
         self.agent = RelayAgent(settings, "pi-test", pick_board=lambda slot: self.board)
         self.task = asyncio.create_task(self.agent.run())
@@ -294,6 +308,46 @@ class RelayAgentTests(unittest.IsolatedAsyncioTestCase):
         attached = (await self.spring.wait_for("board_attached"))[0]["data"]
         self.assertEqual(attached, {"serialCode": SERIAL, "usbSlot": SLOT})
 
+    async def test_board_specs_are_announced_and_sent_again_in_hello(self):
+        self.board.info = {"boardId": "stm32f469i_disco", "firmwareId": "tflm_runtime", "modelFormat": "BTF1", "modelRegionBytes": 1572864}
+        attached = (await self.spring.wait_for("board_attached"))[0]["data"]
+        self.assertEqual(attached, {"serialCode": SERIAL, "usbSlot": SLOT, "info": self.board.info})
+        await self.spring.socket.close()
+        hellos = await self.spring.wait_for("hello", 2)
+        self.assertEqual(hellos[1]["data"]["boards"], [{"serialCode": SERIAL, "usbSlot": SLOT, "info": self.board.info}])
+
+    async def test_board_with_a_session_is_not_asked_for_specs(self):
+        await self._deploy()
+        await self.spring.wait_for("metric")
+        asked = self.board.described
+        self.board.info = {"boardId": "nucleo_f446re"}
+        await asyncio.sleep(0.2)
+        # 세션이 보드 포트를 쓰는 동안 끼어들지 않는다
+        self.assertEqual(self.board.described, asked)
+        self.assertEqual(self.spring.of("board_attached"), [])
+        await self.spring.send("stop", {"sessionId": 7, "reason": "normal"})
+        await self.spring.wait_for("session_ended")
+        attached = (await self.spring.wait_for("board_attached"))[0]["data"]
+        self.assertEqual(attached["info"], {"boardId": "nucleo_f446re"})
+
+    async def test_session_waiting_for_the_previous_write_says_why(self):
+        self.board.gate = threading.Event()
+        await self._deploy(session_id=7)
+        await asyncio.to_thread(self.board.installing.wait, 5)
+        await self.spring.send("stop", {"sessionId": 7, "reason": "normal"})
+        await self._deploy(session_id=8)
+        waiting = None
+        for _ in range(200):
+            waiting = next((m["data"] for m in self.spring.of("deploy_progress") if m["data"]["sessionId"] == 8), None)
+            if waiting:
+                break
+            await asyncio.sleep(0.01)
+        self.assertEqual((waiting["step"], waiting["state"]), ("transfer", "started"))
+        self.assertIn("이전 작업을 마무리", waiting["message"])
+        self.board.gate.set()
+        await self.spring.wait_for("session_ended")
+        await self.spring.wait_for("metric")
+
     async def test_reconnect_reports_the_running_session_again(self):
         await self._deploy()
         await self.spring.wait_for("metric")
@@ -325,6 +379,15 @@ class Esp32SessionTests(unittest.TestCase):
             with self.assertRaises(BoardFailure) as caught:
                 self.board.install(Path("/dev/null"), archive, Path(tmp))
             self.assertEqual(caught.exception.code, "INVALID_PACKAGE")
+
+    def test_esp32_specs_fill_in_what_the_board_does_not_say(self):
+        from unittest.mock import patch
+
+        from app.board.esp32 import Esp32Board
+
+        with patch("app.board.esp32.run_uart_command", return_value={"type": "info", "firmware_id": "tflm_runtime", "board": {"chip": "ESP32"}}):
+            spec = Esp32Board().describe(Path("dev"))
+        self.assertEqual(spec, {"boardId": "esp32", "chip": "ESP32", "firmwareId": "tflm_runtime", "modelFormat": "BTF1", "modelRegionBytes": 2097152})
 
     def test_sample_and_evaluate_turn_board_answers_into_metrics(self):
         from unittest.mock import patch

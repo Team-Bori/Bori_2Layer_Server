@@ -3,7 +3,7 @@ from pathlib import Path
 from app.board.final_board import register
 from app.board.uart_runtime import UartRuntimeBoard
 from app.core.usb_scan import serial_from_slot_name
-from app.service.stm32_flash import deploy_stm32_model
+from app.service.stm32_flash import LAYOUTS, deploy_stm32_model
 from app.service.uart_exchange import UartBoardError, UartCommandError, run_uart_command
 
 
@@ -29,6 +29,10 @@ class Stm32Board(UartRuntimeBoard):
                 # p 는 켜기/끄기를 뒤집어서 두 번 보내면 원래대로 돌아간다
                 raise
             return run_uart_command(device, command)
+
+    def _model_region_bytes(self, board_id: str | None, info: dict) -> int | None:
+        layout = LAYOUTS.get(board_id or "")
+        return layout.model_bytes if layout else None
 
     def _write_model(self, device: Path, package: Path) -> dict:
         # by-id 이름의 시리얼이 곧 그 보드에 달린 ST-LINK 의 시리얼이다

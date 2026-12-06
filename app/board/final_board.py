@@ -64,6 +64,13 @@ class FinalBoard(ABC):
         """정확도(%)를 잰다. 잴 수 없는 모델이면 None."""
         raise BoardNotReady(self.kind, "evaluate")
 
+    def describe(self, device: Path) -> dict | None:
+        """보드에 물어 알아낸 사양 (L1 규격 hello.boards[].info). 모르면 None.
+
+        boardId, chip, firmwareId, modelFormat, modelRegionBytes 중 아는 것만 채운다.
+        """
+        return None
+
     def read_reports(self, reader: ReportReader, usb_slot: str, device: Path) -> list[dict]:
         return reader.read_board_reports(usb_slot, device)
 

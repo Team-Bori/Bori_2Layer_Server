@@ -11,6 +11,8 @@ class Settings(BaseSettings):
     pi_serial_code: str = ""
     usb_by_id_dir: str = "/dev/serial/by-id"
     usb_poll_seconds: float = 1.0
+    # 보드가 사양(m)에 답하지 않았을 때 다시 물어보기까지 기다리는 시간
+    board_describe_retry_seconds: float = 30.0
     artifact_max_bytes: int = 100 * 1024 * 1024
 
 

@@ -83,11 +83,15 @@ class RelayAgent:
         self._ready = False
         self._ping_seconds = 10.0
         self._metric_seconds = 1.0
+        # 보드 사양(hello.boards[].info). 처음 보는 보드에 한 번 묻고, 뽑히면 잊는다.
+        self._specs: dict[str, dict] = {}
+        self._ask_specs_after: dict[str, float] = {}
 
     # ── 연결 ────────────────────────────────────────────────
 
     async def run(self) -> None:
         watch = asyncio.create_task(self._watch_ports())
+        specs = asyncio.create_task(self._learn_specs())
         delay = 1
         try:
             while True:
@@ -105,6 +109,7 @@ class RelayAgent:
                 delay = min(delay * 2, RECONNECT_MAX_SECONDS)
         finally:
             watch.cancel()
+            specs.cancel()
             for session in list(self._sessions.values()):
                 if session.task:
                     session.task.cancel()
@@ -139,7 +144,7 @@ class RelayAgent:
             "agentVersion": AGENT_VERSION,
             "piSerial": self._pi_serial,
             "boards": [
-                {"serialCode": link.serial_code, "usbSlot": link.usb_slot}
+                self._board_report(link.serial_code, link.usb_slot)
                 for link in self._registry.ports()
                 if link.online and link.serial_code
             ],
@@ -194,12 +199,50 @@ class RelayAgent:
             return
         after = self._online()
         for serial in before.keys() - after.keys():
+            # 같은 시리얼로 다른 보드가 꽂힐 수 있어서 사양을 다시 묻게 한다
+            self._specs.pop(serial, None)
+            self._ask_specs_after.pop(serial, None)
             for session in self._sessions.values():
                 if session.serial_code == serial and not session.stop.is_set():
                     self._request_stop(session, "failed", "보드가 뽑혔습니다.")
             await self._emit("board_detached", {"serialCode": serial, "reason": "unplugged"})
         for serial in after.keys() - before.keys():
-            await self._emit("board_attached", {"serialCode": serial, "usbSlot": after[serial]})
+            await self._emit("board_attached", self._board_report(serial, after[serial]))
+
+    def _board_report(self, serial: str, usb_slot: str) -> dict:
+        report = {"serialCode": serial, "usbSlot": usb_slot}
+        if serial in self._specs:
+            report["info"] = self._specs[serial]
+        return report
+
+    async def _learn_specs(self) -> None:
+        """꽂힌 보드에 사양을 묻는다. 알게 되면 board_attached 를 info 와 함께 다시 보낸다."""
+        while True:
+            await asyncio.sleep(self._settings.usb_poll_seconds)
+            try:
+                await self._ask_specs_once()
+            except Exception:
+                log.exception("보드 사양을 묻다 실패했습니다.")
+
+    async def _ask_specs_once(self) -> None:
+        now = asyncio.get_running_loop().time()
+        for serial, usb_slot in self._online().items():
+            if serial in self._specs or now < self._ask_specs_after.get(serial, 0.0):
+                continue
+            # 세션이 보드 포트를 쓰는 동안(멈추는 중 포함)에는 끼어들지 않는다
+            if any(session.serial_code == serial for session in self._sessions.values()):
+                continue
+            board = self._pick_board(usb_slot)
+            spec = await asyncio.to_thread(board.describe, self._by_id_dir / usb_slot)
+            if self._online().get(serial) != usb_slot or any(s.serial_code == serial for s in self._sessions.values()):
+                continue
+            if not spec:
+                self._ask_specs_after[serial] = now + self._settings.board_describe_retry_seconds
+                continue
+            self._specs[serial] = spec
+            log.info("보드 %s 사양: %s", serial, spec)
+            if self._ready:
+                await self._emit("board_attached", self._board_report(serial, usb_slot))
 
     # ── 스프링이 보낸 메시지 ────────────────────────────────
 
@@ -359,6 +402,9 @@ class RelayAgent:
         step: str | None = "install"
         try:
             if session.after is not None:
+                if not session.after.done():
+                    # 앞 세션이 모델을 쓰는 중이면 끝날 때까지 기다린다. 화면이 멈춘 것처럼 보이지 않게 이유를 알린다.
+                    await self._progress(session, "transfer", "started", "보드가 이전 작업을 마무리하는 중입니다.")
                 await asyncio.wait([session.after])
             await self._progress(session, "transfer", "done")
             if session.stop.is_set():

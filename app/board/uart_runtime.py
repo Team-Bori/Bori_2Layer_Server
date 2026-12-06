@@ -25,6 +25,9 @@ _BOARD_CODES = {
     "invoke_failed": "INVOKE_FAILED",
 }
 
+# 펌웨어 종류 → 그 펌웨어가 읽는 모델 패키지 형식
+_PACKAGE_FORMATS = {"tflm_runtime": "BTF1", "mlp": "MLP1"}
+
 # 정확도를 잴 수 없다는 뜻의 거절. unknown_command 는 a 명령이 없는 펌웨어(mlp)다.
 _NO_ACCURACY = {"no_eval_samples", "unknown_command"}
 
@@ -41,10 +44,37 @@ class UartRuntimeBoard(FinalBoard):
 
     # 저장소 zip 에서 꺼낼 수 있는 패키지의 상한. 보드별 모델 칸 크기는 _write_model 이 다시 본다.
     max_package_bytes = MODEL_PARTITION_BYTES
+    # 보드가 m 에 board_id 를 주지 않을 때 쓰는 이름
+    default_board_id: str | None = None
 
     def _exchange(self, device: Path, command: str) -> dict:
         """명령 한 글자를 보내고 답 한 줄을 받는다."""
         raise BoardNotReady(self.kind, "exchange")
+
+    def _model_region_bytes(self, board_id: str | None, info: dict) -> int | None:
+        """보드가 모델 칸 크기를 알려 주지 않을 때 기종별로 아는 값."""
+        return None
+
+    def describe(self, device: Path) -> dict | None:
+        try:
+            info = self._exchange(device, "m")
+        except (UartCommandError, OSError, ValueError, BoardNotReady):
+            return None
+        board = info.get("board") if isinstance(info.get("board"), dict) else {}
+        model = info.get("model") if isinstance(info.get("model"), dict) else {}
+        firmware = info.get("firmware_id") if isinstance(info.get("firmware_id"), str) else None
+        board_id = board.get("board_id") if isinstance(board.get("board_id"), str) else self.default_board_id
+        region = model.get("partition_bytes")
+        if not isinstance(region, int) or region <= 0:
+            region = self._model_region_bytes(board_id, info)
+        spec = {
+            "boardId": board_id,
+            "chip": board.get("chip") if isinstance(board.get("chip"), str) else None,
+            "firmwareId": firmware,
+            "modelFormat": _PACKAGE_FORMATS.get(firmware or ""),
+            "modelRegionBytes": region,
+        }
+        return {key: value for key, value in spec.items() if value is not None}
 
     def _write_model(self, device: Path, package: Path) -> dict:
         """검증한 패키지를 모델 칸에 쓰고, 다시 부팅한 보드의 info 를 돌려준다."""

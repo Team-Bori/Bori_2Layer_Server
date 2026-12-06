@@ -75,6 +75,24 @@ class Stm32BoardTests(unittest.TestCase):
         with patch("app.board.stm32.run_uart_command", side_effect=refusal):
             self.assertIsNone(Stm32Board().evaluate(Path("dev")))
 
+    def test_specs_come_from_the_boards_own_answer(self):
+        info = {"type": "info", "firmware_id": "mlp", "board": {"board_id": "nucleo_f103rb", "chip": "STM32F103RB"},
+                "model": {"partition_bytes": 16384}}
+        with patch("app.board.stm32.run_uart_command", return_value=info):
+            spec = Stm32Board().describe(Path("dev"))
+        self.assertEqual(spec, {"boardId": "nucleo_f103rb", "chip": "STM32F103RB", "firmwareId": "mlp",
+                                "modelFormat": "MLP1", "modelRegionBytes": 16384})
+
+    def test_missing_region_size_falls_back_to_the_layout_table(self):
+        info = {"type": "info", "firmware_id": "tflm_runtime", "board": {"board_id": "nucleo_f446re"}}
+        with patch("app.board.stm32.run_uart_command", return_value=info):
+            spec = Stm32Board().describe(Path("dev"))
+        self.assertEqual((spec["modelFormat"], spec["modelRegionBytes"]), ("BTF1", 262144))
+
+    def test_silent_board_has_no_specs(self):
+        with patch("app.board.stm32.run_uart_command", side_effect=UartCommandError("m")):
+            self.assertIsNone(Stm32Board().describe(Path("dev")))
+
     def test_sample_of_mlp_firmware_shows_the_prediction(self):
         body = {"type": "inference", "pred": 5, "latency_us": 240, "memory": {"heap_total": 15352, "heap_free": 14088}}
         with patch("app.board.stm32.run_uart_command", return_value=body):
